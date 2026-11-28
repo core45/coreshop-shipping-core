@@ -1,0 +1,62 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+|--------------------------------------------------------------------------
+| Coreshop Shipping Core
+|--------------------------------------------------------------------------
+|
+| Package defaults. A host overrides them with its own config/coreshop-shipping.php
+| (php artisan vendor:publish --tag=coreshop-shipping-config). mergeConfigFrom() is
+| shallow: a host file that sets 'payment_rules' replaces the whole array below, so it
+| must restate both of its keys.
+|
+| @see \Core45\Shipping\ShippingHandlerRegistry::NO_HANDLER_KEY
+|
+| @var array{
+|     adopted: int,
+|     payment_rules: array{
+|         on_delivery_payment_ids: list<int>,
+|         on_delivery_by_handler: array<string, int>,
+|     },
+| }
+*/
+
+return [
+
+    /*
+    | Host adoption marker: the shipping-core contract version this shop's checkout
+    | code has been adapted to. 0 means "not adopted yet". The host sets 1 in its own
+    | config/coreshop-shipping.php once the adoption edits are done; shipping:doctor
+    | reads it.
+    */
+    'adopted' => 0,
+
+    'payment_rules' => [
+
+        /*
+        | Payment method ids that mean "pay when the parcel is collected". Plain integers
+        | on purpose: shipping-core never imports the payments enum. In this codebase's
+        | numbering 2 is cash on delivery (courier) and 10 is pay at the locker.
+        */
+        'on_delivery_payment_ids' => [2, 10],
+
+        /*
+        | Which on-delivery payment id belongs to which shipping handler key.
+        |
+        | A shipping row without a handler (shippings.handler IS NULL, an ordinary
+        | courier method priced by zones) is keyed by '_no_handler'
+        | (ShippingHandlerRegistry::NO_HANDLER_KEY). PHP arrays cannot hold a null key:
+        | a literal null silently becomes '' and would match by accident. Real handler
+        | keys can never start with an underscore (the registry rejects them), so this
+        | key cannot collide with a carrier package.
+        */
+        'on_delivery_by_handler' => [
+            '_no_handler' => 2,     // Cash on delivery (courier)
+            'inpost_locker' => 10,  // Pay at the locker
+        ],
+
+    ],
+
+];

@@ -1,0 +1,40 @@
+{
+    "name": "core45/coreshop-shipping-core",
+    "description": "Shipping handler contract, registry, delivery point snapshot and shippings.handler column for Coreshop",
+    "type": "library",
+    "license": "BSD-2-Clause",
+    "keywords": [
+        "laravel",
+        "coreshop",
+        "shipping"
+    ],
+    "authors": [
+        {
+            "name": "Core45",
+            "email": "info@core45.com"
+        }
+    ],
+    "require": {
+        "php": "^8.4",
+        "illuminate/contracts": "^13.0",
+        "illuminate/database": "^13.0",
+        "illuminate/support": "^13.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Core45\\Shipping\\": "src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Core45\\Shipping\\ShippingCoreServiceProvider"
+            ]
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}
