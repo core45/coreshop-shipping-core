@@ -11,6 +11,7 @@ use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
 use Throwable;
+use UnexpectedValueException;
 
 /**
  * Builds the checks shown by shipping:doctor: the core checks first, then each registered
@@ -37,9 +38,21 @@ final readonly class ShippingDoctor
      */
     public function run(): array
     {
+        try {
+            $databaseChecks = [$this->columnCheck(), $this->handlersRegisteredCheck()];
+        } catch (Throwable $exception) {
+            $databaseChecks = [new DoctorCheck(
+                id: 'core.database',
+                passed: false,
+                severity: DoctorSeverity::Error,
+                message: 'The database could not be queried: '.$this->describe($exception),
+                fix: 'Check the database connection (DB_* in .env) and run php artisan migrate.',
+                installSection: 'Migrations',
+            )];
+        }
+
         $checks = [
-            $this->columnCheck(),
-            $this->handlersRegisteredCheck(),
+            ...$databaseChecks,
             $this->legacyConstantCheck(),
             $this->adoptionMarkerCheck(),
             ...$this->paymentRuleChecks(),
@@ -47,7 +60,14 @@ final readonly class ShippingDoctor
 
         foreach ($this->registry->all() as $key => $handler) {
             try {
-                foreach ($handler->diagnose() as $check) {
+                /** @var mixed $result */
+                $result = $handler->diagnose();
+
+                if (!is_array($result) || !array_is_list($result) || array_filter($result, static fn (mixed $item): bool => !$item instanceof DoctorCheck) !== []) {
+                    throw new UnexpectedValueException('diagnose() must return a list of DoctorCheck objects');
+                }
+
+                foreach ($result as $check) {
                     $checks[] = $check;
                 }
             } catch (Throwable $exception) {
@@ -55,12 +75,29 @@ final readonly class ShippingDoctor
                     id: 'handler.'.$key.'.diagnose',
                     passed: false,
                     severity: DoctorSeverity::Error,
-                    message: "diagnose() of handler '{$key}' threw: ".$exception->getMessage(),
+                    message: "diagnose() of handler '{$key}' threw: ".$this->describe($exception),
                 );
             }
         }
 
+        $duplicates = array_keys(array_filter(array_count_values(array_map(static fn (DoctorCheck $check): string => $check->id, $checks)), static fn (int $count): bool => $count > 1));
+
+        if ($duplicates !== []) {
+            $checks[] = new DoctorCheck(
+                id: 'core.duplicate_ids',
+                passed: false,
+                severity: DoctorSeverity::Warning,
+                message: 'Duplicate check ids: '.implode(', ', array_map(strval(...), $duplicates)).'.',
+                fix: 'Give every handler check a unique id, prefixed with the handler key.',
+            );
+        }
+
         return $checks;
+    }
+
+    private function describe(Throwable $exception): string
+    {
+        return class_basename($exception).': '.mb_substr($exception->getMessage(), 0, 300);
     }
 
     /**
@@ -150,12 +187,13 @@ final readonly class ShippingDoctor
 
     private function legacyConstantCheck(): DoctorCheck
     {
-        $matches = $this->findLegacyConstant($this->legacyScanPath ?? base_path('app'));
+        $found = $this->findLegacyConstant($this->legacyScanPath ?? base_path('app'));
 
-        if ($matches === []) {
+        if ($found === []) {
             return new DoctorCheck('core.legacy_constant', true, DoctorSeverity::Error, self::LEGACY_CONSTANT.' is no longer used.');
         }
 
+        $matches = array_map(static fn (array $hit): string => $hit['file'].':'.$hit['line'], $found);
         $shown = array_slice($matches, 0, self::MAX_LISTED);
         $more = count($matches) - count($shown);
 
@@ -164,7 +202,7 @@ final readonly class ShippingDoctor
             passed: false,
             severity: DoctorSeverity::Error,
             message: self::LEGACY_CONSTANT.' is still used in: '.implode(', ', $shown).($more > 0 ? " and {$more} more" : '').'.',
-            file: $matches[0],
+            file: $found[0]['file'],
             anchor: self::LEGACY_CONSTANT,
             fix: 'Replace the id check with the handler registry: ShippingHandlerRegistry::get($shipping->handler)?->requiresDeliveryPoint().',
             installSection: self::INSTALL_ADOPTION,
@@ -172,7 +210,9 @@ final readonly class ShippingDoctor
     }
 
     /**
-     * @return list<string> file:line entries relative to base_path()
+     * Finds identifier tokens naming the legacy constant, so comments and strings never match.
+     *
+     * @return list<array{file: string, line: int}> files relative to base_path()
      */
     private function findLegacyConstant(string $directory): array
     {
@@ -180,29 +220,51 @@ final readonly class ShippingDoctor
             return [];
         }
 
-        $matches = [];
+        $hits = [];
         $root = rtrim(base_path(), '/').'/';
-        $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, RecursiveDirectoryIterator::SKIP_DOTS));
+        $identifiers = [T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED, T_NAME_RELATIVE];
+        $files = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($directory, RecursiveDirectoryIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::LEAVES_ONLY,
+            RecursiveIteratorIterator::CATCH_GET_CHILD,
+        );
 
         /** @var SplFileInfo $file */
         foreach ($files as $file) {
-            if (!$file->isFile() || $file->getExtension() !== 'php') {
+            $path = $file->getPathname();
+
+            if (!$file->isFile() || $file->getExtension() !== 'php' || !is_readable($path)) {
                 continue;
             }
 
-            $lines = file($file->getPathname(), FILE_IGNORE_NEW_LINES);
+            $code = @file_get_contents($path);
 
-            foreach ($lines === false ? [] : $lines as $index => $line) {
-                if (str_contains($line, self::LEGACY_CONSTANT)) {
-                    $path = $file->getPathname();
-                    $matches[] = (str_starts_with($path, $root) ? substr($path, strlen($root)) : $path).':'.($index + 1);
+            if ($code === false) {
+                continue;
+            }
+
+            $relative = str_starts_with($path, $root) ? substr($path, strlen($root)) : $path;
+
+            try {
+                $tokens = token_get_all($code);
+            } catch (Throwable) {
+                continue;
+            }
+
+            foreach ($tokens as $token) {
+                if (!is_array($token) || !in_array($token[0], $identifiers, true)) {
+                    continue;
+                }
+
+                if ($token[1] === self::LEGACY_CONSTANT || str_ends_with($token[1], '\\'.self::LEGACY_CONSTANT)) {
+                    $hits[] = ['file' => $relative, 'line' => $token[2]];
                 }
             }
         }
 
-        sort($matches);
+        usort($hits, static fn (array $x, array $y): int => [$x['file'], $x['line']] <=> [$y['file'], $y['line']]);
 
-        return $matches;
+        return $hits;
     }
 
     private function adoptionMarkerCheck(): DoctorCheck

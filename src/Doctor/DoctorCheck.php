@@ -15,7 +15,7 @@ final readonly class DoctorCheck
      * @param  bool  $passed  Whether the shop satisfies the check.
      * @param  DoctorSeverity  $severity  How serious a failure is.
      * @param  string  $message  Human-readable result.
-     * @param  string|null  $file  File to change, relative to the project root.
+     * @param  string|null  $file  File to change, relative to the project root: a path only, never with a :line suffix.
      * @param  string|null  $anchor  Text to grep for inside that file.
      * @param  string|null  $fix  The change required.
      * @param  string|null  $installSection  INSTALL.md section to read.
