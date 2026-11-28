@@ -9,6 +9,11 @@ The behaviour tests for this package live in the **host** suite, not here, follo
   rejection of malformed input
 - `tests/Feature/Shipping/Core/AddHandlerToShippingsTableMigrationTest.php` — the guarded
   migration, both directions
+- `tests/Feature/Shipping/Core/Shipments/` — the shipment lifecycle (Phase 2b): the
+  active-line unique key, ShipmentService (create, retry, idempotent tracking, cancel,
+  returns, labels), the D8 order status sync and tracking mail, the Shipments relation
+  manager, the bulk Print labels action and the label routes. The fake carrier
+  implementing every capability is `tests/Support/Shipping/FakeShipmentHandler.php`.
 
 ## Why not Testbench here
 
