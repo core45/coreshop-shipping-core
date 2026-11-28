@@ -25,6 +25,9 @@ final readonly class ShippingDoctor
 
     private const int MAX_LISTED = 20;
 
+    /** @var list<string> */
+    private const array SHIPMENT_TABLES = ['shipments', 'shipment_events'];
+
     /**
      * @param  string|null  $legacyScanPath  Directory scanned for the legacy constant; defaults to base_path('app').
      */
@@ -39,7 +42,7 @@ final readonly class ShippingDoctor
     public function run(): array
     {
         try {
-            $databaseChecks = [$this->columnCheck(), $this->handlersRegisteredCheck()];
+            $databaseChecks = [$this->columnCheck(), $this->handlersRegisteredCheck(), $this->shipmentsTablesCheck()];
         } catch (Throwable $exception) {
             $databaseChecks = [new DoctorCheck(
                 id: 'core.database',
@@ -137,6 +140,29 @@ final readonly class ShippingDoctor
         }
 
         return new DoctorCheck('core.column', true, DoctorSeverity::Error, 'The shippings.handler column exists and is indexed.');
+    }
+
+    /**
+     * The shipment lifecycle tables (Phase 2b). Carrier checks stay in each handler's diagnose().
+     */
+    private function shipmentsTablesCheck(): DoctorCheck
+    {
+        $missing = array_values(array_filter(self::SHIPMENT_TABLES, static fn (string $table): bool => !Schema::hasTable($table)));
+
+        if ($missing === []) {
+            return new DoctorCheck('core.shipments_tables', true, DoctorSeverity::Error, 'The shipments and shipment_events tables exist.');
+        }
+
+        return new DoctorCheck(
+            id: 'core.shipments_tables',
+            passed: false,
+            severity: DoctorSeverity::Error,
+            message: 'Missing tables: '.implode(', ', $missing).'.',
+            file: 'database/migrations',
+            anchor: 'create_shipments_table',
+            fix: 'Run php artisan migrate (shipping-core loads its migrations automatically).',
+            installSection: 'Migrations',
+        );
     }
 
     private function handlersRegisteredCheck(): DoctorCheck

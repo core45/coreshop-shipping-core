@@ -1,0 +1,90 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    'title' => 'Przesyłki',
+    'status' => [
+        'created' => 'Utworzona',
+        'confirmed' => 'Potwierdzona',
+        'in_transit' => 'W drodze',
+        'ready_for_pickup' => 'Gotowa do odbioru',
+        'delivered' => 'Dostarczona',
+        'returned' => 'Zwrócona do nadawcy',
+        'cancelled' => 'Anulowana',
+        'failed' => 'Błąd',
+    ],
+    'columns' => [
+        'status' => 'Status',
+        'tracking_number' => 'Numer przesyłki',
+        'handler' => 'Przewoźnik',
+        'line' => 'Pozycja zamówienia',
+        'target_point' => 'Punkt odbioru',
+        'is_return' => 'Zwrot',
+        'carrier_status' => 'Status przewoźnika',
+        'error' => 'Błąd',
+        'created_at' => 'Utworzono',
+    ],
+    'line' => [
+        'bulk' => 'Całe zamówienie',
+        'separate' => 'Osobna pozycja :key',
+    ],
+    'fields' => [
+        'line' => 'Pozycja zamówienia',
+        'parcel_template' => 'Gabaryt paczki',
+        'sending_method' => 'Sposób nadania',
+        'cod_amount' => 'Pobranie',
+        'cod_amount_help' => 'Zostaw puste dla zamówienia opłaconego z góry.',
+        'cod_amount_max' => 'Maksymalna kwota: :max.',
+        'insurance_amount' => 'Ubezpieczenie',
+    ],
+    'actions' => [
+        'create' => 'Utwórz przesyłkę',
+        'download_label' => 'Pobierz etykietę',
+        'refresh' => 'Odśwież status',
+        'cancel' => 'Anuluj przesyłkę',
+        'create_return' => 'Utwórz zwrot',
+        'retry' => 'Ponów',
+        'print_labels' => 'Drukuj etykiety',
+    ],
+    'notifications' => [
+        'created' => 'Przesyłka utworzona',
+        'create_failed' => 'Przewoźnik odrzucił przesyłkę',
+        'refreshed' => 'Status odświeżony',
+        'cancelled' => 'Przesyłka anulowana',
+        'return_created' => 'Zwrot utworzony',
+        'failed' => 'Operacja nie powiodła się',
+    ],
+    'errors' => [
+        'already_exists' => 'Ta pozycja zamówienia ma już aktywną przesyłkę.',
+        'unknown_line' => 'Zamówienie nie ma pozycji wysyłki ":line".',
+        'capability_missing' => 'Metoda wysyłki ":handler" nie obsługuje :capability.',
+        'invalid_option' => 'Wartość pola ":option" nie jest oferowana przez tę metodę wysyłki.',
+        'cod_not_allowed' => 'Pobranie nie jest dostępne dla tej kwoty lub metody wysyłki.',
+        'not_in_state' => [
+            'cancel' => 'Tej przesyłki nie można już anulować.',
+            'retry' => 'Ponowić można tylko przesyłkę z błędem.',
+            'return' => 'Dla tej przesyłki nie można utworzyć zwrotu.',
+        ],
+        'refused' => 'Przewoźnik odmówił anulowania.',
+        'unexpected' => 'Nie udało się połączyć z przewoźnikiem. Spróbuj później; szczegóły są w logu.',
+        'labels' => [
+            'none' => 'Żadne z zaznaczonych zamówień nie ma etykiety do wydruku.',
+            'too_many' => 'Naraz można wydrukować najwyżej :max etykiet.',
+            'mixed_handlers' => 'Zaznacz zamówienia jednego przewoźnika naraz.',
+            'unavailable' => 'Etykieta tej przesyłki nie jest jeszcze dostępna.',
+            'unsupported' => 'Ten przewoźnik nie drukuje etykiet zbiorczo.',
+        ],
+    ],
+    'history' => [
+        'automatic' => 'ustawiono automatycznie z przesyłki :carrier :tracking',
+    ],
+    'mail' => [
+        'subject' => 'Twoje zamówienie :order jest w drodze',
+        'shipped' => 'Twoje zamówienie :order zostało przekazane przewoźnikowi.',
+        'carrier' => 'Przewoźnik: :carrier',
+        'tracking_number' => 'Numer przesyłki: :number',
+        'track' => 'Śledź przesyłkę',
+        'thanks' => 'Dziękujemy za zakupy!',
+    ],
+];

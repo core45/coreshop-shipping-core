@@ -1,0 +1,90 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    'title' => 'Envíos',
+    'status' => [
+        'created' => 'Creado',
+        'confirmed' => 'Confirmado',
+        'in_transit' => 'En tránsito',
+        'ready_for_pickup' => 'Listo para recoger',
+        'delivered' => 'Entregado',
+        'returned' => 'Devuelto al remitente',
+        'cancelled' => 'Cancelado',
+        'failed' => 'Fallido',
+    ],
+    'columns' => [
+        'status' => 'Estado',
+        'tracking_number' => 'Número de seguimiento',
+        'handler' => 'Transportista',
+        'line' => 'Línea del pedido',
+        'target_point' => 'Punto de recogida',
+        'is_return' => 'Devolución',
+        'carrier_status' => 'Estado del transportista',
+        'error' => 'Error',
+        'created_at' => 'Creado el',
+    ],
+    'line' => [
+        'bulk' => 'Pedido completo',
+        'separate' => 'Artículo separado :key',
+    ],
+    'fields' => [
+        'line' => 'Línea del pedido',
+        'parcel_template' => 'Tamaño del paquete',
+        'sending_method' => 'Método de envío',
+        'cod_amount' => 'Contra reembolso',
+        'cod_amount_help' => 'Déjelo vacío si el pedido está pagado por adelantado.',
+        'cod_amount_max' => 'Importe máximo: :max.',
+        'insurance_amount' => 'Seguro',
+    ],
+    'actions' => [
+        'create' => 'Crear envío',
+        'download_label' => 'Descargar etiqueta',
+        'refresh' => 'Actualizar estado',
+        'cancel' => 'Cancelar envío',
+        'create_return' => 'Crear devolución',
+        'retry' => 'Reintentar',
+        'print_labels' => 'Imprimir etiquetas',
+    ],
+    'notifications' => [
+        'created' => 'Envío creado',
+        'create_failed' => 'El transportista rechazó el envío',
+        'refreshed' => 'Estado actualizado',
+        'cancelled' => 'Envío cancelado',
+        'return_created' => 'Devolución creada',
+        'failed' => 'La operación ha fallado',
+    ],
+    'errors' => [
+        'already_exists' => 'Esta línea del pedido ya tiene un envío activo.',
+        'unknown_line' => 'El pedido no tiene la línea de envío ":line".',
+        'capability_missing' => 'El método de envío ":handler" no admite :capability.',
+        'invalid_option' => 'Este método de envío no ofrece el valor de ":option".',
+        'cod_not_allowed' => 'El contra reembolso no está disponible para este importe o método de envío.',
+        'not_in_state' => [
+            'cancel' => 'El envío ya no se puede cancelar.',
+            'retry' => 'Solo se puede reintentar un envío fallido.',
+            'return' => 'No se puede crear una devolución para este envío.',
+        ],
+        'refused' => 'El transportista rechazó la cancelación.',
+        'unexpected' => 'No se pudo contactar con el transportista. Inténtelo más tarde; los detalles están en el registro.',
+        'labels' => [
+            'none' => 'Ninguno de los pedidos seleccionados tiene una etiqueta para imprimir.',
+            'too_many' => 'Se pueden imprimir como máximo :max etiquetas a la vez.',
+            'mixed_handlers' => 'Seleccione pedidos de un solo transportista cada vez.',
+            'unavailable' => 'La etiqueta de este envío aún no está disponible.',
+            'unsupported' => 'Este transportista no imprime etiquetas en lote.',
+        ],
+    ],
+    'history' => [
+        'automatic' => 'establecido automáticamente por el envío de :carrier :tracking',
+    ],
+    'mail' => [
+        'subject' => 'Su pedido :order está en camino',
+        'shipped' => 'Su pedido :order se ha entregado al transportista.',
+        'carrier' => 'Transportista: :carrier',
+        'tracking_number' => 'Número de seguimiento: :number',
+        'track' => 'Seguir el paquete',
+        'thanks' => '¡Gracias por su compra!',
+    ],
+];

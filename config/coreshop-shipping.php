@@ -16,6 +16,8 @@ declare(strict_types=1);
 |
 | @var array{
 |     adopted: int,
+|     order_status_sync: bool,
+|     admin_route_prefix: string,
 |     payment_rules: array{
 |         on_delivery_payment_ids: list<int>,
 |         on_delivery_by_handler: array<string, int>,
@@ -32,6 +34,18 @@ return [
     | reads it.
     */
     'adopted' => 0,
+
+    /*
+    | D8 default: a confirmed shipment sets the order to SHIPPED and mails the tracking link,
+    | a delivered one sets DELIVERED. Each client can switch it off with the system setting
+    | 'shipping.order_status_sync' ('0' or '1'), which wins over this value.
+    */
+    'order_status_sync' => true,
+
+    /*
+    | URL prefix of the authenticated label download routes.
+    */
+    'admin_route_prefix' => 'admin/coreshop-shipping',
 
     'payment_rules' => [
 

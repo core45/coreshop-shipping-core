@@ -1,6 +1,6 @@
 {
     "name": "core45/coreshop-shipping-core",
-    "description": "Shipping handler contract, registry, delivery point snapshot and shippings.handler column for Coreshop",
+    "description": "Shipping handler contract, registry, delivery point snapshot, shipment lifecycle and admin actions for Coreshop",
     "type": "library",
     "license": "BSD-2-Clause",
     "keywords": [
@@ -16,8 +16,13 @@
     ],
     "require": {
         "php": "^8.4",
+        "filament/filament": "^5.0",
         "illuminate/contracts": "^13.0",
         "illuminate/database": "^13.0",
+        "illuminate/events": "^13.0",
+        "illuminate/http": "^13.0",
+        "illuminate/notifications": "^13.0",
+        "illuminate/routing": "^13.0",
         "illuminate/support": "^13.0"
     },
     "autoload": {

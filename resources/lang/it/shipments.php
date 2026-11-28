@@ -1,0 +1,90 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    'title' => 'Spedizioni',
+    'status' => [
+        'created' => 'Creata',
+        'confirmed' => 'Confermata',
+        'in_transit' => 'In transito',
+        'ready_for_pickup' => 'Pronta per il ritiro',
+        'delivered' => 'Consegnata',
+        'returned' => 'Restituita al mittente',
+        'cancelled' => 'Annullata',
+        'failed' => 'Non riuscita',
+    ],
+    'columns' => [
+        'status' => 'Stato',
+        'tracking_number' => 'Numero di tracciamento',
+        'handler' => 'Corriere',
+        'line' => 'Riga dell\'ordine',
+        'target_point' => 'Punto di ritiro',
+        'is_return' => 'Reso',
+        'carrier_status' => 'Stato del corriere',
+        'error' => 'Errore',
+        'created_at' => 'Creata il',
+    ],
+    'line' => [
+        'bulk' => 'Ordine intero',
+        'separate' => 'Articolo separato :key',
+    ],
+    'fields' => [
+        'line' => 'Riga dell\'ordine',
+        'parcel_template' => 'Dimensione del pacco',
+        'sending_method' => 'Modalità di spedizione',
+        'cod_amount' => 'Contrassegno',
+        'cod_amount_help' => 'Lasciare vuoto per un ordine già pagato.',
+        'cod_amount_max' => 'Importo massimo: :max.',
+        'insurance_amount' => 'Assicurazione',
+    ],
+    'actions' => [
+        'create' => 'Crea spedizione',
+        'download_label' => 'Scarica etichetta',
+        'refresh' => 'Aggiorna stato',
+        'cancel' => 'Annulla spedizione',
+        'create_return' => 'Crea reso',
+        'retry' => 'Riprova',
+        'print_labels' => 'Stampa etichette',
+    ],
+    'notifications' => [
+        'created' => 'Spedizione creata',
+        'create_failed' => 'Il corriere ha rifiutato la spedizione',
+        'refreshed' => 'Stato aggiornato',
+        'cancelled' => 'Spedizione annullata',
+        'return_created' => 'Reso creato',
+        'failed' => 'L\'operazione non è riuscita',
+    ],
+    'errors' => [
+        'already_exists' => 'Questa riga dell\'ordine ha già una spedizione attiva.',
+        'unknown_line' => 'L\'ordine non ha la riga di spedizione ":line".',
+        'capability_missing' => 'Il metodo di spedizione ":handler" non supporta :capability.',
+        'invalid_option' => 'Il valore di ":option" non è offerto da questo metodo di spedizione.',
+        'cod_not_allowed' => 'Il contrassegno non è disponibile per questo importo o metodo di spedizione.',
+        'not_in_state' => [
+            'cancel' => 'La spedizione non può più essere annullata.',
+            'retry' => 'Si può riprovare solo una spedizione non riuscita.',
+            'return' => 'Non è possibile creare un reso per questa spedizione.',
+        ],
+        'refused' => 'Il corriere ha rifiutato l\'annullamento.',
+        'unexpected' => 'Impossibile contattare il corriere. Riprovare più tardi; i dettagli sono nel log.',
+        'labels' => [
+            'none' => 'Nessuno degli ordini selezionati ha un\'etichetta da stampare.',
+            'too_many' => 'Si possono stampare al massimo :max etichette alla volta.',
+            'mixed_handlers' => 'Selezionare ordini di un solo corriere alla volta.',
+            'unavailable' => 'L\'etichetta di questa spedizione non è ancora disponibile.',
+            'unsupported' => 'Questo corriere non stampa etichette in blocco.',
+        ],
+    ],
+    'history' => [
+        'automatic' => 'impostato automaticamente dalla spedizione :carrier :tracking',
+    ],
+    'mail' => [
+        'subject' => 'Il tuo ordine :order è in viaggio',
+        'shipped' => 'Il tuo ordine :order è stato affidato al corriere.',
+        'carrier' => 'Corriere: :carrier',
+        'tracking_number' => 'Numero di tracciamento: :number',
+        'track' => 'Traccia il pacco',
+        'thanks' => 'Grazie per il tuo acquisto!',
+    ],
+];

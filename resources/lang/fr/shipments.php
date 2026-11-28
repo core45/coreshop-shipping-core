@@ -1,0 +1,90 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    'title' => 'Expéditions',
+    'status' => [
+        'created' => 'Créée',
+        'confirmed' => 'Confirmée',
+        'in_transit' => 'En transit',
+        'ready_for_pickup' => 'Prête à être retirée',
+        'delivered' => 'Livrée',
+        'returned' => 'Retournée à l\'expéditeur',
+        'cancelled' => 'Annulée',
+        'failed' => 'Échouée',
+    ],
+    'columns' => [
+        'status' => 'Statut',
+        'tracking_number' => 'Numéro de suivi',
+        'handler' => 'Transporteur',
+        'line' => 'Ligne de commande',
+        'target_point' => 'Point de retrait',
+        'is_return' => 'Retour',
+        'carrier_status' => 'Statut du transporteur',
+        'error' => 'Erreur',
+        'created_at' => 'Créée le',
+    ],
+    'line' => [
+        'bulk' => 'Commande entière',
+        'separate' => 'Article séparé :key',
+    ],
+    'fields' => [
+        'line' => 'Ligne de commande',
+        'parcel_template' => 'Taille du colis',
+        'sending_method' => 'Mode de dépôt',
+        'cod_amount' => 'Contre-remboursement',
+        'cod_amount_help' => 'Laisser vide pour une commande payée d\'avance.',
+        'cod_amount_max' => 'Montant maximal : :max.',
+        'insurance_amount' => 'Assurance',
+    ],
+    'actions' => [
+        'create' => 'Créer l\'expédition',
+        'download_label' => 'Télécharger l\'étiquette',
+        'refresh' => 'Actualiser le statut',
+        'cancel' => 'Annuler l\'expédition',
+        'create_return' => 'Créer un retour',
+        'retry' => 'Réessayer',
+        'print_labels' => 'Imprimer les étiquettes',
+    ],
+    'notifications' => [
+        'created' => 'Expédition créée',
+        'create_failed' => 'Le transporteur a refusé l\'expédition',
+        'refreshed' => 'Statut actualisé',
+        'cancelled' => 'Expédition annulée',
+        'return_created' => 'Retour créé',
+        'failed' => 'L\'opération a échoué',
+    ],
+    'errors' => [
+        'already_exists' => 'Cette ligne de commande a déjà une expédition active.',
+        'unknown_line' => 'La commande n\'a pas de ligne d\'expédition « :line ».',
+        'capability_missing' => 'Le mode de livraison « :handler » ne prend pas en charge :capability.',
+        'invalid_option' => 'La valeur de « :option » n\'est pas proposée par ce mode de livraison.',
+        'cod_not_allowed' => 'Le contre-remboursement n\'est pas disponible pour ce montant ou ce mode de livraison.',
+        'not_in_state' => [
+            'cancel' => 'L\'expédition ne peut plus être annulée.',
+            'retry' => 'Seule une expédition échouée peut être réessayée.',
+            'return' => 'Impossible de créer un retour pour cette expédition.',
+        ],
+        'refused' => 'Le transporteur a refusé l\'annulation.',
+        'unexpected' => 'Le transporteur est injoignable. Réessayez plus tard ; les détails sont dans le journal.',
+        'labels' => [
+            'none' => 'Aucune des commandes sélectionnées n\'a d\'étiquette à imprimer.',
+            'too_many' => 'Au plus :max étiquettes peuvent être imprimées à la fois.',
+            'mixed_handlers' => 'Sélectionnez les commandes d\'un seul transporteur à la fois.',
+            'unavailable' => 'L\'étiquette de cette expédition n\'est pas encore disponible.',
+            'unsupported' => 'Ce transporteur n\'imprime pas d\'étiquettes groupées.',
+        ],
+    ],
+    'history' => [
+        'automatic' => 'défini automatiquement par l\'expédition :carrier :tracking',
+    ],
+    'mail' => [
+        'subject' => 'Votre commande :order est en route',
+        'shipped' => 'Votre commande :order a été remise au transporteur.',
+        'carrier' => 'Transporteur : :carrier',
+        'tracking_number' => 'Numéro de suivi : :number',
+        'track' => 'Suivre le colis',
+        'thanks' => 'Merci pour votre achat !',
+    ],
+];

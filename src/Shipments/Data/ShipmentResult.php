@@ -1,0 +1,30 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Core45\Shipping\Shipments\Data;
+
+use Core45\Shipping\Enums\ShipmentStatus;
+
+/**
+ * The carrier's answer to a create call. Creation may be asynchronous (ShipX: created, then
+ * offers_prepared, then confirmed); a handler returns what it knows now and later updates
+ * arrive through TracksShipments.
+ */
+final readonly class ShipmentResult
+{
+    /**
+     * @param  string|null  $externalId  The carrier's shipment id.
+     * @param  ShipmentStatus  $status  Mapped status right after creation.
+     * @param  string|null  $carrierStatus  Raw carrier status, e.g. 'offers_prepared'.
+     * @param  string|null  $trackingNumber  Known only once the carrier confirms, for most carriers.
+     * @param  array<string, mixed>  $raw  Carrier response body, kept in shipments.meta['carrier_response']. Never put credentials or request headers here.
+     */
+    public function __construct(
+        public ?string $externalId,
+        public ShipmentStatus $status = ShipmentStatus::Created,
+        public ?string $carrierStatus = null,
+        public ?string $trackingNumber = null,
+        public array $raw = [],
+    ) {}
+}

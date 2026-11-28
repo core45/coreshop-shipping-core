@@ -1,0 +1,90 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    'title' => 'Sendungen',
+    'status' => [
+        'created' => 'Angelegt',
+        'confirmed' => 'Bestätigt',
+        'in_transit' => 'Unterwegs',
+        'ready_for_pickup' => 'Abholbereit',
+        'delivered' => 'Zugestellt',
+        'returned' => 'An den Absender zurück',
+        'cancelled' => 'Storniert',
+        'failed' => 'Fehlgeschlagen',
+    ],
+    'columns' => [
+        'status' => 'Status',
+        'tracking_number' => 'Sendungsnummer',
+        'handler' => 'Versanddienst',
+        'line' => 'Bestellposition',
+        'target_point' => 'Abholstelle',
+        'is_return' => 'Retoure',
+        'carrier_status' => 'Status des Versanddienstes',
+        'error' => 'Fehler',
+        'created_at' => 'Angelegt am',
+    ],
+    'line' => [
+        'bulk' => 'Gesamte Bestellung',
+        'separate' => 'Einzelner Artikel :key',
+    ],
+    'fields' => [
+        'line' => 'Bestellposition',
+        'parcel_template' => 'Paketgröße',
+        'sending_method' => 'Versandart',
+        'cod_amount' => 'Nachnahme',
+        'cod_amount_help' => 'Bei einer vorausbezahlten Bestellung leer lassen.',
+        'cod_amount_max' => 'Höchstbetrag: :max.',
+        'insurance_amount' => 'Versicherung',
+    ],
+    'actions' => [
+        'create' => 'Sendung anlegen',
+        'download_label' => 'Etikett herunterladen',
+        'refresh' => 'Status aktualisieren',
+        'cancel' => 'Sendung stornieren',
+        'create_return' => 'Retoure anlegen',
+        'retry' => 'Erneut versuchen',
+        'print_labels' => 'Etiketten drucken',
+    ],
+    'notifications' => [
+        'created' => 'Sendung angelegt',
+        'create_failed' => 'Der Versanddienst hat die Sendung abgelehnt',
+        'refreshed' => 'Status aktualisiert',
+        'cancelled' => 'Sendung storniert',
+        'return_created' => 'Retoure angelegt',
+        'failed' => 'Der Vorgang ist fehlgeschlagen',
+    ],
+    'errors' => [
+        'already_exists' => 'Diese Bestellposition hat bereits eine aktive Sendung.',
+        'unknown_line' => 'Die Bestellung hat keine Versandposition ":line".',
+        'capability_missing' => 'Die Versandart ":handler" unterstützt :capability nicht.',
+        'invalid_option' => 'Der Wert von ":option" wird von dieser Versandart nicht angeboten.',
+        'cod_not_allowed' => 'Nachnahme ist für diesen Betrag oder diese Versandart nicht verfügbar.',
+        'not_in_state' => [
+            'cancel' => 'Die Sendung kann nicht mehr storniert werden.',
+            'retry' => 'Nur eine fehlgeschlagene Sendung kann erneut versucht werden.',
+            'return' => 'Für diese Sendung kann keine Retoure angelegt werden.',
+        ],
+        'refused' => 'Der Versanddienst hat die Stornierung abgelehnt.',
+        'unexpected' => 'Der Versanddienst ist nicht erreichbar. Bitte später erneut versuchen; Details stehen im Log.',
+        'labels' => [
+            'none' => 'Keine der ausgewählten Bestellungen hat ein Etikett zum Drucken.',
+            'too_many' => 'Es können höchstens :max Etiketten auf einmal gedruckt werden.',
+            'mixed_handlers' => 'Bitte nur Bestellungen eines Versanddienstes auf einmal auswählen.',
+            'unavailable' => 'Für diese Sendung ist noch kein Etikett verfügbar.',
+            'unsupported' => 'Dieser Versanddienst druckt keine Sammeletiketten.',
+        ],
+    ],
+    'history' => [
+        'automatic' => 'automatisch gesetzt durch :carrier-Sendung :tracking',
+    ],
+    'mail' => [
+        'subject' => 'Ihre Bestellung :order ist unterwegs',
+        'shipped' => 'Ihre Bestellung :order wurde an den Versanddienst übergeben.',
+        'carrier' => 'Versanddienst: :carrier',
+        'tracking_number' => 'Sendungsnummer: :number',
+        'track' => 'Sendung verfolgen',
+        'thanks' => 'Vielen Dank für Ihren Einkauf!',
+    ],
+];

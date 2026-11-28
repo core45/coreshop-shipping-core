@@ -1,0 +1,90 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    'title' => 'Shipments',
+    'status' => [
+        'created' => 'Created',
+        'confirmed' => 'Confirmed',
+        'in_transit' => 'In transit',
+        'ready_for_pickup' => 'Ready for pickup',
+        'delivered' => 'Delivered',
+        'returned' => 'Returned to sender',
+        'cancelled' => 'Cancelled',
+        'failed' => 'Failed',
+    ],
+    'columns' => [
+        'status' => 'Status',
+        'tracking_number' => 'Tracking number',
+        'handler' => 'Carrier',
+        'line' => 'Order line',
+        'target_point' => 'Pickup point',
+        'is_return' => 'Return',
+        'carrier_status' => 'Carrier status',
+        'error' => 'Error',
+        'created_at' => 'Created at',
+    ],
+    'line' => [
+        'bulk' => 'Whole order',
+        'separate' => 'Separate item :key',
+    ],
+    'fields' => [
+        'line' => 'Order line',
+        'parcel_template' => 'Parcel size',
+        'sending_method' => 'Sending method',
+        'cod_amount' => 'Cash on delivery',
+        'cod_amount_help' => 'Leave empty for a prepaid order.',
+        'cod_amount_max' => 'Highest amount: :max.',
+        'insurance_amount' => 'Insurance',
+    ],
+    'actions' => [
+        'create' => 'Create shipment',
+        'download_label' => 'Download label',
+        'refresh' => 'Refresh status',
+        'cancel' => 'Cancel shipment',
+        'create_return' => 'Create return',
+        'retry' => 'Retry',
+        'print_labels' => 'Print labels',
+    ],
+    'notifications' => [
+        'created' => 'Shipment created',
+        'create_failed' => 'The carrier rejected the shipment',
+        'refreshed' => 'Status refreshed',
+        'cancelled' => 'Shipment cancelled',
+        'return_created' => 'Return created',
+        'failed' => 'The operation failed',
+    ],
+    'errors' => [
+        'already_exists' => 'This order line already has an active shipment.',
+        'unknown_line' => 'The order has no shipping line ":line".',
+        'capability_missing' => 'The shipping method ":handler" does not support :capability.',
+        'invalid_option' => 'The value of ":option" is not offered by this shipping method.',
+        'cod_not_allowed' => 'Cash on delivery is not available for this amount or shipping method.',
+        'not_in_state' => [
+            'cancel' => 'The shipment can no longer be cancelled.',
+            'retry' => 'Only a failed shipment can be retried.',
+            'return' => 'A return cannot be created for this shipment.',
+        ],
+        'refused' => 'The carrier refused the cancellation.',
+        'unexpected' => 'The carrier could not be reached. Try again later; the details are in the log.',
+        'labels' => [
+            'none' => 'None of the selected orders has a label to print.',
+            'too_many' => 'At most :max labels can be printed at once.',
+            'mixed_handlers' => 'Select orders shipped with one carrier at a time.',
+            'unavailable' => 'A label is not available for this shipment yet.',
+            'unsupported' => 'This carrier does not print labels in bulk.',
+        ],
+    ],
+    'history' => [
+        'automatic' => 'set automatically from :carrier shipment :tracking',
+    ],
+    'mail' => [
+        'subject' => 'Your order :order is on its way',
+        'shipped' => 'Your order :order has been handed to the carrier.',
+        'carrier' => 'Carrier: :carrier',
+        'tracking_number' => 'Tracking number: :number',
+        'track' => 'Track your parcel',
+        'thanks' => 'Thank you for your purchase!',
+    ],
+];

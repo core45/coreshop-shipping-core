@@ -4,7 +4,16 @@ declare(strict_types=1);
 
 namespace Core45\Shipping;
 
+use App\Models\Order;
 use Core45\Shipping\Console\ShippingDoctorCommand;
+use Core45\Shipping\Contracts\ResolvesOrderShipmentLines;
+use Core45\Shipping\Events\ShipmentStatusChanged;
+use Core45\Shipping\Listeners\SyncOrderStatusFromShipment;
+use Core45\Shipping\Models\Shipment;
+use Core45\Shipping\Policies\ShipmentPolicy;
+use Core45\Shipping\Shipments\OrderDataShipmentLines;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
 final class ShippingCoreServiceProvider extends ServiceProvider
@@ -18,6 +27,9 @@ final class ShippingCoreServiceProvider extends ServiceProvider
         // and Core45\InPost sorts before Core45\Shipping, so resolving the registry from a
         // register() would build a throwaway instance and the handler would vanish.
         $this->app->singleton(ShippingHandlerRegistry::class);
+
+        // A host whose order data has another shape binds its own resolver.
+        $this->app->bindIf(ResolvesOrderShipmentLines::class, OrderDataShipmentLines::class);
     }
 
     public function boot(): void
@@ -31,5 +43,15 @@ final class ShippingCoreServiceProvider extends ServiceProvider
         ], 'coreshop-shipping-config');
 
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
+        $this->loadTranslationsFrom(__DIR__.'/../resources/lang', 'coreshop-shipping');
+        $this->loadRoutesFrom(__DIR__.'/../routes/admin.php');
+
+        // The order gets $order->shipments() without an edit to the host model.
+        Order::resolveRelationUsing('shipments', static fn (Order $order) => $order->hasMany(Shipment::class));
+
+        // The admin panel runs with strictAuthorization(): a model without a policy is a 500.
+        Gate::policy(Shipment::class, ShipmentPolicy::class);
+
+        Event::listen(ShipmentStatusChanged::class, [SyncOrderStatusFromShipment::class, 'handle']);
     }
 }
