@@ -10,7 +10,14 @@ namespace Core45\Shipping;
  * Immutable snapshot: orders store toArray() as-is, so a later change to the carrier's point
  * never alters an order, and sessions restore it with fromArray().
  *
- * @phpstan-type DeliveryPointArray array{handler: string, code: string, label: string, address_lines: list<string>, city: string, postcode: string, country: string}
+ * Stored snapshots outlive code versions, so any field added later must be optional with a
+ * default and fromArray() must keep reading arrays written without it.
+ *
+ * Sessions store only {handler, code}. Order creation must re-resolve the point through
+ * registry->get($handler)?->resolvePoint($code); a snapshot is never trusted as proof that
+ * the point is valid.
+ *
+ * @phpstan-type DeliveryPointArray array{handler: string, code: string, label: string, address_lines: list<string>, city: string, postcode: string, country: string, meta: array<string, scalar|null>}
  */
 final readonly class DeliveryPoint
 {
@@ -18,7 +25,8 @@ final readonly class DeliveryPoint
      * @param  string  $handler  The ShippingHandler key that resolved the point.
      * @param  string  $code  The provider's point id, e.g. an InPost point name.
      * @param  list<string>  $addressLines
-     * @param  string  $country  ISO 3166-1 alpha-2 code.
+     * @param  string  $country  ISO 3166-1 alpha-2 code, upper case.
+     * @param  array<string, scalar|null>  $meta  Carrier-specific extras (opening hours, ...).
      */
     public function __construct(
         public string $handler,
@@ -28,6 +36,7 @@ final readonly class DeliveryPoint
         public string $city,
         public string $postcode,
         public string $country,
+        public array $meta = [],
     ) {}
 
     /**
@@ -43,6 +52,7 @@ final readonly class DeliveryPoint
             'city' => $this->city,
             'postcode' => $this->postcode,
             'country' => $this->country,
+            'meta' => $this->meta,
         ];
     }
 
@@ -52,10 +62,14 @@ final readonly class DeliveryPoint
      * that are not a list of strings. Null lets a stale session degrade to "please choose
      * the point again" instead of failing checkout.
      *
-     * @param  array<array-key, mixed>  $data
+     * @param  mixed  $data  Anything read from a session or JSON column.
      */
-    public static function fromArray(array $data): ?self
+    public static function fromArray(mixed $data): ?self
     {
+        if (!is_array($data)) {
+            return null;
+        }
+
         $handler = $data['handler'] ?? null;
         $code = $data['code'] ?? null;
         $label = $data['label'] ?? null;
@@ -65,11 +79,11 @@ final readonly class DeliveryPoint
         $country = $data['country'] ?? null;
 
         if (!is_string($handler) || $handler === ''
-            || !is_string($code) || $code === ''
+            || !is_string($code) || trim($code) === ''
             || !is_string($label)
             || !is_string($city)
             || !is_string($postcode)
-            || !is_string($country)
+            || !is_string($country) || preg_match('/^[A-Z]{2}\z/', $country) !== 1
             || !is_array($addressLines)
             || !array_is_list($addressLines)
         ) {
@@ -82,7 +96,20 @@ final readonly class DeliveryPoint
             }
         }
 
+        $meta = $data['meta'] ?? [];
+
+        if (!is_array($meta)) {
+            return null;
+        }
+
+        foreach ($meta as $metaKey => $metaValue) {
+            if (!is_string($metaKey) || !is_scalar($metaValue) && $metaValue !== null) {
+                return null;
+            }
+        }
+
         /** @var list<string> $addressLines */
-        return new self($handler, $code, $label, $addressLines, $city, $postcode, $country);
+        /** @var array<string, scalar|null> $meta */
+        return new self($handler, $code, $label, $addressLines, $city, $postcode, $country, $meta);
     }
 }

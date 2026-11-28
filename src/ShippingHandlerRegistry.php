@@ -27,7 +27,7 @@ final class ShippingHandlerRegistry
     public const string NO_HANDLER_KEY = '_no_handler';
 
     /** Matches the shippings.handler column, string(50). */
-    private const string KEY_PATTERN = '/^[a-z][a-z0-9_]{0,49}$/';
+    private const string KEY_PATTERN = '/^[a-z][a-z0-9_]{0,49}\z/';
 
     /** @var array<string, ShippingHandler> */
     private array $handlers = [];

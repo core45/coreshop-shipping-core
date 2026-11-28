@@ -18,6 +18,12 @@ use Core45\Shipping\Doctor\DoctorCheck;
 interface ShippingHandler
 {
     /**
+     * Livewire event a picker component must dispatch when the customer chooses a point.
+     * Payload: {handler: string, code: string}. The host re-resolves the point server-side.
+     */
+    public const string DELIVERY_POINT_SELECTED_EVENT = 'delivery-point-selected';
+
+    /**
      * Stable key stored in `shippings.handler`, e.g. 'inpost_locker'. Lowercase letters,
      * digits and underscores, starting with a letter, at most 50 characters.
      */
@@ -42,6 +48,11 @@ interface ShippingHandler
      */
     public function resolvePoint(string $code): ?DeliveryPoint;
 
+    /**
+     * Cash on delivery is offered only when this is true AND maxCashOnDeliveryAmount()
+     * returns non-null. A multi-carrier broker (e.g. apaczka.pl) registers one handler key
+     * per carrier, so cash-on-delivery answers stay per carrier.
+     */
     public function supportsCashOnDelivery(): bool;
 
     /**
