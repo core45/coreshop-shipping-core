@@ -26,6 +26,12 @@ final class ShippingHandlerRegistry
      */
     public const string NO_HANDLER_KEY = '_no_handler';
 
+    /**
+     * Contract version a host declares through config('coreshop-shipping.adopted').
+     * shipping:doctor requires the host marker to be at least this value.
+     */
+    public const int CONTRACT_VERSION = 1;
+
     /** Matches the shippings.handler column, string(50). */
     private const string KEY_PATTERN = '/^[a-z][a-z0-9_]{0,49}\z/';
 

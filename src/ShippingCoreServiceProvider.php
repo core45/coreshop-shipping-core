@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Core45\Shipping;
 
+use Core45\Shipping\Console\ShippingDoctorCommand;
 use Illuminate\Support\ServiceProvider;
 
 final class ShippingCoreServiceProvider extends ServiceProvider
@@ -21,6 +22,10 @@ final class ShippingCoreServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        if ($this->app->runningInConsole()) {
+            $this->commands([ShippingDoctorCommand::class]);
+        }
+
         $this->publishes([
             __DIR__.'/../config/coreshop-shipping.php' => config_path('coreshop-shipping.php'),
         ], 'coreshop-shipping-config');

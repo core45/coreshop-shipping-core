@@ -76,6 +76,13 @@ the host treats a row with an unknown non-null handler as unavailable (fail clos
 `maxCashOnDeliveryAmount(Currency)` returns minor units. Null means cash on delivery is not
 available in that currency, never "no limit".
 
+## shipping:doctor
+
+`php artisan shipping:doctor [--json]` checks the column, registered handlers, leftover
+`DELIVERY_POINT_SHIPPING_ID` uses in `app/`, the host adoption marker, `payment_rules`, and
+every registered handler's `diagnose()`. Exit code 0 unless an error-severity check fails
+(warnings never change it). `--json` prints one object `{ok, checks: [...]}` and nothing else.
+
 ## License
 
 BSD-2-Clause. See `LICENSE`.
