@@ -1,0 +1,438 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Core45\Shipping\Filament\RelationManagers;
+
+use App\Models\Order;
+use Core45\Shipping\Contracts\Capabilities\CancelsShipments;
+use Core45\Shipping\Contracts\Capabilities\CreatesReturns;
+use Core45\Shipping\Contracts\Capabilities\CreatesShipments;
+use Core45\Shipping\Contracts\Capabilities\ProvidesLabels;
+use Core45\Shipping\Contracts\Capabilities\TracksShipments;
+use Core45\Shipping\Contracts\ShippingHandler;
+use Core45\Shipping\Enums\ShipmentStatus;
+use Core45\Shipping\Exceptions\ShipmentOperationFailed;
+use Core45\Shipping\Models\Shipment;
+use Core45\Shipping\Shipments\Data\OrderShipmentLine;
+use Core45\Shipping\Shipments\Data\ShipmentCreationOptions;
+use Core45\Shipping\Shipments\Data\ShipmentOptions;
+use Core45\Shipping\Shipments\ShipmentService;
+use Core45\Shipping\ShippingHandlerRegistry;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
+use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
+use LogicException;
+
+/**
+ * Shipments of an order, on the order's edit and view pages. Every action calls the
+ * capability interfaces through ShipmentService and is shown only when the shipment's (or the
+ * order line's) handler implements that capability; carrier code never lives here.
+ *
+ * The host lists it in OrderResource::getRelations(). On a read-only (view) page only Download
+ * label is offered.
+ */
+final class ShipmentsRelationManager extends RelationManager
+{
+    protected static string $relationship = 'shipments';
+
+    public static function getTitle(Model $ownerRecord, string $pageClass): string
+    {
+        return __('coreshop-shipping::shipments.title');
+    }
+
+    public function table(Table $table): Table
+    {
+        return $table
+            ->recordTitleAttribute('tracking_number')
+            ->defaultSort('created_at', 'desc')
+            ->columns([
+                TextColumn::make('status')
+                    ->label(__('coreshop-shipping::shipments.columns.status'))
+                    ->badge(),
+                TextColumn::make('tracking_number')
+                    ->label(__('coreshop-shipping::shipments.columns.tracking_number'))
+                    ->placeholder('-')
+                    ->copyable()
+                    ->url(fn (Shipment $record): ?string => $record->trackingUrl(), shouldOpenInNewTab: true),
+                TextColumn::make('handler')
+                    ->label(__('coreshop-shipping::shipments.columns.handler'))
+                    ->formatStateUsing(fn (string $state): string => app(ShippingHandlerRegistry::class)->get($state)?->label() ?? $state),
+                TextColumn::make('line_key')
+                    ->label(__('coreshop-shipping::shipments.columns.line'))
+                    ->formatStateUsing(fn (?string $state): string => self::lineLabel($state)),
+                TextColumn::make('target_point_code')
+                    ->label(__('coreshop-shipping::shipments.columns.target_point'))
+                    ->placeholder('-'),
+                IconColumn::make('is_return')
+                    ->label(__('coreshop-shipping::shipments.columns.is_return'))
+                    ->boolean(),
+                TextColumn::make('carrier_status')
+                    ->label(__('coreshop-shipping::shipments.columns.carrier_status'))
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('error')
+                    ->label(__('coreshop-shipping::shipments.columns.error'))
+                    ->color('danger')
+                    ->placeholder('-')
+                    ->wrap()
+                    ->limit(200),
+                TextColumn::make('created_at')
+                    ->label(__('coreshop-shipping::shipments.columns.created_at'))
+                    ->dateTime(),
+            ])
+            ->headerActions([
+                $this->createShipmentAction(),
+            ])
+            ->recordActions([
+                $this->downloadLabelAction(),
+                $this->refreshStatusAction(),
+                $this->retryAction(),
+                $this->cancelAction(),
+                $this->createReturnAction(),
+            ]);
+    }
+
+    public static function lineLabel(?string $lineKey): string
+    {
+        if ($lineKey === null || $lineKey === OrderShipmentLine::BULK) {
+            return __('coreshop-shipping::shipments.line.bulk');
+        }
+
+        return __('coreshop-shipping::shipments.line.separate', ['key' => substr($lineKey, 0, 8)]);
+    }
+
+    private function createShipmentAction(): Action
+    {
+        return Action::make('createShipment')
+            ->label(__('coreshop-shipping::shipments.actions.create'))
+            ->icon(Heroicon::OutlinedTruck)
+            ->visible(fn (): bool => !$this->isReadOnly() && $this->shipments()->creatableLines($this->order()) !== [])
+            ->authorize(fn (): bool => auth()->user()?->can('create', [Shipment::class, $this->order()]) ?? false)
+            ->schema(fn (): array => $this->createShipmentSchema())
+            ->action(function (array $data): void {
+                $lineKey = (string) ($data['line_key'] ?? '');
+
+                try {
+                    $shipment = $this->shipments()->create($this->order(), $lineKey, new ShipmentOptions(
+                        parcelTemplate: self::optionalString($data['parcel_template'] ?? null),
+                        sendingMethod: self::optionalString($data['sending_method'] ?? null),
+                        codAmount: self::toMinorUnits($data['cod_amount'] ?? null),
+                        insuranceAmount: self::toMinorUnits($data['insurance_amount'] ?? null),
+                    ));
+                } catch (ShipmentOperationFailed $exception) {
+                    $this->notifyFailure($exception->getMessage());
+
+                    return;
+                }
+
+                if ($shipment->status === ShipmentStatus::Failed) {
+                    Notification::make()
+                        ->title(__('coreshop-shipping::shipments.notifications.create_failed'))
+                        ->body($shipment->error)
+                        ->danger()
+                        ->persistent()
+                        ->send();
+
+                    return;
+                }
+
+                Notification::make()->title(__('coreshop-shipping::shipments.notifications.created'))->success()->send();
+            });
+    }
+
+    /**
+     * @return list<Component|Select|TextInput>
+     */
+    private function createShipmentSchema(): array
+    {
+        $order = $this->order();
+        $lines = $this->shipments()->creatableLines($order);
+        $lineOptions = [];
+
+        foreach ($lines as $line) {
+            $lineOptions[$line->key] = self::lineLabel($line->key).($line->targetPointCode !== null ? ' · '.$line->targetPointCode : '');
+        }
+
+        $firstLine = array_key_first($lineOptions);
+
+        return [
+            Select::make('line_key')
+                ->label(__('coreshop-shipping::shipments.fields.line'))
+                ->options($lineOptions)
+                ->default($firstLine)
+                ->required()
+                ->in(array_keys($lineOptions))
+                ->live()
+                ->afterStateUpdated(fn (Set $set, ?string $state) => $this->fillLineDefaults($set, $state)),
+            Select::make('parcel_template')
+                ->label(__('coreshop-shipping::shipments.fields.parcel_template'))
+                ->options(fn (Get $get): array => $this->creationOptions($get('line_key'))->parcelTemplates ?? [])
+                ->default(fn (): ?string => $this->creationOptions($firstLine)?->defaultParcelTemplate)
+                ->visible(fn (Get $get): bool => ($this->creationOptions($get('line_key'))->parcelTemplates ?? []) !== []),
+            Select::make('sending_method')
+                ->label(__('coreshop-shipping::shipments.fields.sending_method'))
+                ->options(fn (Get $get): array => $this->creationOptions($get('line_key'))->sendingMethods ?? [])
+                ->default(fn (): ?string => $this->creationOptions($firstLine)?->defaultSendingMethod)
+                ->visible(fn (Get $get): bool => ($this->creationOptions($get('line_key'))->sendingMethods ?? []) !== []),
+            TextInput::make('cod_amount')
+                ->label(__('coreshop-shipping::shipments.fields.cod_amount'))
+                ->numeric()
+                ->minValue(0)
+                ->step(0.01)
+                ->suffix(fn (): string => (string) ($order->currency_code ?? config('money.defaultCurrency')))
+                ->helperText(fn (Get $get): string => $this->cashOnDeliveryHelp($get('line_key')))
+                ->default(fn (): ?string => $this->suggestedCashOnDelivery($firstLine))
+                ->visible(fn (Get $get): bool => $this->lineHandler($get('line_key'))?->supportsCashOnDelivery() ?? false),
+            TextInput::make('insurance_amount')
+                ->label(__('coreshop-shipping::shipments.fields.insurance_amount'))
+                ->numeric()
+                ->minValue(0)
+                ->step(0.01)
+                ->suffix(fn (): string => (string) ($order->currency_code ?? config('money.defaultCurrency')))
+                ->default(fn (): ?string => self::toMajorUnits($this->creationOptions($firstLine)?->defaultInsuranceAmount))
+                ->visible(fn (Get $get): bool => $this->creationOptions($get('line_key'))->supportsInsurance ?? false),
+        ];
+    }
+
+    private function fillLineDefaults(Set $set, ?string $lineKey): void
+    {
+        $options = $this->creationOptions($lineKey);
+
+        $set('parcel_template', $options?->defaultParcelTemplate);
+        $set('sending_method', $options?->defaultSendingMethod);
+        $set('cod_amount', $this->suggestedCashOnDelivery($lineKey));
+        $set('insurance_amount', self::toMajorUnits($options?->defaultInsuranceAmount));
+    }
+
+    private function downloadLabelAction(): Action
+    {
+        return Action::make('downloadLabel')
+            ->label(__('coreshop-shipping::shipments.actions.download_label'))
+            ->icon(Heroicon::OutlinedPrinter)
+            ->url(fn (Shipment $record): string => route('coreshop-shipping.shipments.label', $record), shouldOpenInNewTab: true)
+            ->visible(function (Shipment $record): bool {
+                $handler = $record->shippingHandler();
+
+                return $handler instanceof ProvidesLabels && $handler->hasLabel($record);
+            })
+            ->authorize(fn (Shipment $record): bool => auth()->user()?->can('downloadLabel', $record) ?? false);
+    }
+
+    private function refreshStatusAction(): Action
+    {
+        return Action::make('refreshStatus')
+            ->label(__('coreshop-shipping::shipments.actions.refresh'))
+            ->icon(Heroicon::OutlinedArrowPath)
+            ->visible(fn (Shipment $record): bool => !$this->isReadOnly()
+                && $record->shippingHandler() instanceof TracksShipments
+                && $record->external_id !== null
+                && !$record->status->isFinal())
+            ->authorize(fn (Shipment $record): bool => auth()->user()?->can('update', $record) ?? false)
+            ->action(fn (Shipment $record) => $this->runShipmentOperation(
+                fn () => $this->shipments()->refresh($record),
+                __('coreshop-shipping::shipments.notifications.refreshed'),
+            ));
+    }
+
+    private function retryAction(): Action
+    {
+        return Action::make('retryShipment')
+            ->label(__('coreshop-shipping::shipments.actions.retry'))
+            ->icon(Heroicon::OutlinedArrowPathRoundedSquare)
+            ->color('warning')
+            ->visible(fn (Shipment $record): bool => !$this->isReadOnly()
+                && $record->status === ShipmentStatus::Failed
+                && !$record->is_return
+                && $record->shippingHandler() instanceof CreatesShipments)
+            ->authorize(fn (Shipment $record): bool => auth()->user()?->can('update', $record) ?? false)
+            ->action(function (Shipment $record): void {
+                try {
+                    $shipment = $this->shipments()->retry($record);
+                } catch (ShipmentOperationFailed $exception) {
+                    $this->notifyFailure($exception->getMessage());
+
+                    return;
+                }
+
+                if ($shipment->status === ShipmentStatus::Failed) {
+                    Notification::make()
+                        ->title(__('coreshop-shipping::shipments.notifications.create_failed'))
+                        ->body($shipment->error)
+                        ->danger()
+                        ->persistent()
+                        ->send();
+
+                    return;
+                }
+
+                Notification::make()->title(__('coreshop-shipping::shipments.notifications.created'))->success()->send();
+            });
+    }
+
+    private function cancelAction(): Action
+    {
+        return Action::make('cancelShipment')
+            ->label(__('coreshop-shipping::shipments.actions.cancel'))
+            ->icon(Heroicon::OutlinedXCircle)
+            ->color('danger')
+            ->requiresConfirmation()
+            ->visible(function (Shipment $record): bool {
+                $handler = $record->shippingHandler();
+
+                return !$this->isReadOnly()
+                    && !$record->status->isFinal()
+                    && $handler instanceof CancelsShipments
+                    && $handler->canCancel($record);
+            })
+            ->authorize(fn (Shipment $record): bool => auth()->user()?->can('update', $record) ?? false)
+            ->action(fn (Shipment $record) => $this->runShipmentOperation(
+                fn () => $this->shipments()->cancel($record),
+                __('coreshop-shipping::shipments.notifications.cancelled'),
+            ));
+    }
+
+    private function createReturnAction(): Action
+    {
+        return Action::make('createReturn')
+            ->label(__('coreshop-shipping::shipments.actions.create_return'))
+            ->icon(Heroicon::OutlinedArrowUturnLeft)
+            ->requiresConfirmation()
+            ->visible(function (Shipment $record): bool {
+                $handler = $record->shippingHandler();
+
+                return !$this->isReadOnly()
+                    && !$record->is_return
+                    && $handler instanceof CreatesReturns
+                    && $handler->canCreateReturn($record);
+            })
+            ->authorize(fn (Shipment $record): bool => auth()->user()?->can('update', $record) ?? false)
+            ->action(fn (Shipment $record) => $this->runShipmentOperation(
+                fn () => $this->shipments()->createReturn($record),
+                __('coreshop-shipping::shipments.notifications.return_created'),
+            ));
+    }
+
+    /**
+     * @param  callable(): Shipment  $operation
+     */
+    private function runShipmentOperation(callable $operation, string $successTitle): void
+    {
+        try {
+            $operation();
+        } catch (ShipmentOperationFailed $exception) {
+            $this->notifyFailure($exception->getMessage());
+
+            return;
+        }
+
+        Notification::make()->title($successTitle)->success()->send();
+    }
+
+    private function notifyFailure(string $message): void
+    {
+        Notification::make()
+            ->title(__('coreshop-shipping::shipments.notifications.failed'))
+            ->body($message)
+            ->danger()
+            ->persistent()
+            ->send();
+    }
+
+    private function order(): Order
+    {
+        $order = $this->getOwnerRecord();
+
+        return $order instanceof Order ? $order : throw new LogicException('ShipmentsRelationManager belongs on the Order resource.');
+    }
+
+    private function shipments(): ShipmentService
+    {
+        return app(ShipmentService::class);
+    }
+
+    private function lineHandler(mixed $lineKey): ?ShippingHandler
+    {
+        if (!is_string($lineKey) || $lineKey === '') {
+            return null;
+        }
+
+        $line = $this->shipments()->line($this->order(), $lineKey);
+
+        return $line instanceof OrderShipmentLine ? app(ShippingHandlerRegistry::class)->get($line->handler) : null;
+    }
+
+    private function creationOptions(mixed $lineKey): ?ShipmentCreationOptions
+    {
+        $handler = $this->lineHandler($lineKey);
+
+        return $handler instanceof CreatesShipments ? $handler->shipmentOptions($this->order()) : null;
+    }
+
+    private function suggestedCashOnDelivery(mixed $lineKey): ?string
+    {
+        $handler = $this->lineHandler($lineKey);
+
+        if (!$handler instanceof ShippingHandler || !$handler->supportsCashOnDelivery()) {
+            return null;
+        }
+
+        return self::toMajorUnits($this->shipments()->suggestedCashOnDelivery($this->order(), $handler->key()));
+    }
+
+    private function cashOnDeliveryHelp(mixed $lineKey): string
+    {
+        $help = __('coreshop-shipping::shipments.fields.cod_amount_help');
+        $handler = $this->lineHandler($lineKey);
+        $max = $handler instanceof ShippingHandler ? $this->shipments()->maxCashOnDelivery($this->order(), $handler) : null;
+
+        if ($max === null || $max === PHP_INT_MAX) {
+            return $help;
+        }
+
+        $currency = (string) ($this->order()->currency_code ?? config('money.defaultCurrency', 'EUR'));
+
+        return $help.' '.__('coreshop-shipping::shipments.fields.cod_amount_max', [
+            'max' => number_format($max / 100, 2, ',', ' ').' '.$currency,
+        ]);
+    }
+
+    private static function optionalString(mixed $value): ?string
+    {
+        return is_string($value) && $value !== '' ? $value : null;
+    }
+
+    /**
+     * Admin input is in major units ("12,50" or "12.50"); shipments store minor units.
+     * Empty or zero means none.
+     */
+    public static function toMinorUnits(mixed $value): ?int
+    {
+        if (is_string($value)) {
+            $value = str_replace([' ', ','], ['', '.'], trim($value));
+        }
+
+        if (!is_numeric($value)) {
+            return null;
+        }
+
+        $minor = (int) round(((float) $value) * 100);
+
+        return $minor > 0 ? $minor : null;
+    }
+
+    private static function toMajorUnits(?int $minor): ?string
+    {
+        return $minor === null ? null : number_format($minor / 100, 2, '.', '');
+    }
+}
