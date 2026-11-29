@@ -73,6 +73,15 @@ final class ShipmentOperationFailed extends RuntimeException
         return new self(__('coreshop-shipping::shipments.errors.cod_not_allowed'));
     }
 
+    /**
+     * The parcels of one order would together collect more cash on delivery than the order
+     * total. Both amounts are formatted for the admin ("100,00 PLN").
+     */
+    public static function cashOnDeliveryExceedsTotal(string $total, string $remaining): self
+    {
+        return new self(__('coreshop-shipping::shipments.errors.cod_exceeds_total', ['total' => $total, 'remaining' => $remaining]));
+    }
+
     public static function notInState(string $operation): self
     {
         return new self(__('coreshop-shipping::shipments.errors.not_in_state.'.$operation));

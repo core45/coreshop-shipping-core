@@ -124,22 +124,71 @@ final readonly class ShipmentService
     }
 
     /**
-     * Cash on delivery the Create form proposes: the order total when the order is unpaid and
-     * its payment method is the on-delivery method configured for this handler
-     * (coreshop-shipping.payment_rules.on_delivery_by_handler).
+     * Cash on delivery the Create form proposes for $line, minor units; null = none.
+     *
+     * Only for a line that collects on delivery (collectsOnDelivery()). The order total is
+     * shared by all its parcels, so two parcels never both default to the full price: the bulk
+     * line gets what is left to collect (remainingCashOnDelivery()); a separate line gets nothing
+     * while the bulk line collects on delivery and has no active shipment yet (the bulk parcel
+     * carries the order's cash), else what is left. A second parcel therefore usually gets null.
      */
-    public function suggestedCashOnDelivery(Order $order, string $handlerKey): ?int
+    public function suggestedCashOnDelivery(Order $order, OrderShipmentLine $line): ?int
     {
-        $byHandler = config('coreshop-shipping.payment_rules.on_delivery_by_handler');
-        $paymentId = is_array($byHandler) ? ($byHandler[$handlerKey] ?? null) : null;
-
-        if ($order->paid || !is_int($paymentId) || (int) $order->payment_method_id !== $paymentId) {
+        if (!$this->collectsOnDelivery($order, $line)) {
             return null;
         }
 
-        $total = $order->total_in_currency ?? $order->total;
+        if (!$line->isBulk()) {
+            foreach ($this->lines->lines($order) as $other) {
+                if ($other->isBulk()
+                    && $this->registry->get($other->handler) instanceof CreatesShipments
+                    && $this->collectsOnDelivery($order, $other)
+                    && !$this->hasActiveShipment($order, $other->key)) {
+                    return null;
+                }
+            }
+        }
 
-        return $total > 0 ? $total : null;
+        $remaining = $this->remainingCashOnDelivery($order);
+
+        return $remaining > 0 ? $remaining : null;
+    }
+
+    /**
+     * Whether the customer pays $line's parcel on delivery: the order is unpaid, its payment
+     * method is the on-delivery method configured for the line's handler
+     * (coreshop-shipping.payment_rules.on_delivery_by_handler) and the handler supports cash on
+     * delivery. A courier bulk line paid by courier cash on delivery next to a separate locker
+     * line: only the courier line collects.
+     */
+    public function collectsOnDelivery(Order $order, OrderShipmentLine $line): bool
+    {
+        $byHandler = config('coreshop-shipping.payment_rules.on_delivery_by_handler');
+        $paymentId = is_array($byHandler) ? ($byHandler[$line->handler] ?? null) : null;
+
+        if ($order->paid || !is_int($paymentId) || (int) $order->payment_method_id !== $paymentId) {
+            return false;
+        }
+
+        return $this->registry->get($line->handler)?->supportsCashOnDelivery() ?? false;
+    }
+
+    /**
+     * The most all parcels of the order may collect together, minor units: the order total.
+     */
+    public function payableCashOnDelivery(Order $order): int
+    {
+        return max(0, (int) ($order->total_in_currency ?? $order->total));
+    }
+
+    /**
+     * Cash on delivery still to be assigned to a parcel of the order, minor units: the order
+     * total minus what its outbound shipments that are not cancelled or failed collect
+     * (delivered ones included). $exceptShipmentId leaves one shipment out of the sum.
+     */
+    public function remainingCashOnDelivery(Order $order, ?int $exceptShipmentId = null): int
+    {
+        return max(0, $this->payableCashOnDelivery($order) - $this->reservedCashOnDelivery($order, $exceptShipmentId));
     }
 
     /**
@@ -176,6 +225,8 @@ final readonly class ShipmentService
                 if ($this->hasActiveShipment($order, $line->key)) {
                     throw ShipmentOperationFailed::alreadyExists();
                 }
+
+                $this->assertCashOnDeliveryFits($order, $options->codAmount);
 
                 return Shipment::query()->create([
                     'order_id' => $order->getKey(),
@@ -232,6 +283,12 @@ final readonly class ShipmentService
                 // A Failed row must win its line back; an unknown-outcome row still holds it.
                 if ($current->status === ShipmentStatus::Failed && $this->hasActiveShipment($order, (string) $shipment->line_key)) {
                     throw ShipmentOperationFailed::alreadyExists();
+                }
+
+                // A Failed row's cash on delivery stopped counting; it must still fit next to
+                // the parcels created since.
+                if ($current->status === ShipmentStatus::Failed) {
+                    $this->assertCashOnDeliveryFits($order, $current->cod_amount, (int) $current->getKey());
                 }
 
                 // A Failed row drops the carrier id of its rejected parcel (kept in meta), so a
@@ -589,6 +646,8 @@ final readonly class ShipmentService
                 if ($this->hasActiveShipment($order, (string) $locked->line_key)) {
                     throw ShipmentOperationFailed::alreadyExists();
                 }
+
+                $this->assertCashOnDeliveryFits($order, $result->codAmount, (int) $locked->getKey());
 
                 $meta = $locked->meta ?? [];
                 unset($meta[self::CONFLICTING_EXTERNAL_ID]);
@@ -1193,6 +1252,49 @@ final readonly class ShipmentService
                 throw ShipmentOperationFailed::cashOnDeliveryNotAllowed();
             }
         }
+    }
+
+    /**
+     * Refuses cash on delivery that, with what the order's other active outbound shipments
+     * collect, would exceed the order total. Called under the order's row lock, so two parcels
+     * created at once cannot both take the remainder.
+     *
+     * @throws ShipmentOperationFailed
+     */
+    private function assertCashOnDeliveryFits(Order $order, ?int $codAmount, ?int $exceptShipmentId = null): void
+    {
+        if ($codAmount === null || $codAmount <= 0) {
+            return;
+        }
+
+        $remaining = $this->remainingCashOnDelivery($order, $exceptShipmentId);
+
+        if ($codAmount > $remaining) {
+            $currency = $this->currency($order);
+
+            throw ShipmentOperationFailed::cashOnDeliveryExceedsTotal(
+                self::money($this->payableCashOnDelivery($order), $currency),
+                self::money($remaining, $currency),
+            );
+        }
+    }
+
+    /**
+     * Cash on delivery of the order's outbound shipments that are not cancelled or failed.
+     */
+    private function reservedCashOnDelivery(Order $order, ?int $exceptShipmentId): int
+    {
+        return (int) Shipment::query()
+            ->where('order_id', $order->getKey())
+            ->where('is_return', false)
+            ->whereNotIn('status', [ShipmentStatus::Cancelled->value, ShipmentStatus::Failed->value])
+            ->when($exceptShipmentId !== null, static fn ($query) => $query->whereKeyNot($exceptShipmentId))
+            ->sum('cod_amount');
+    }
+
+    private static function money(int $minor, string $currency): string
+    {
+        return number_format($minor / 100, 2, ',', ' ').' '.$currency;
     }
 
     private function orderOf(Shipment $shipment): Order

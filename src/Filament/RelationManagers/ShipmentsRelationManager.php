@@ -543,15 +543,16 @@ final class ShipmentsRelationManager extends RelationManager
         return $handler instanceof CreatesShipments ? $handler->shipmentOptions($this->order()) : null;
     }
 
+    /**
+     * The line's share of the order's cash on delivery (ShipmentService::suggestedCashOnDelivery()).
+     */
     private function suggestedCashOnDelivery(mixed $lineKey): ?string
     {
-        $handler = $this->lineHandler($lineKey);
+        $line = is_string($lineKey) && $lineKey !== '' ? $this->shipments()->line($this->order(), $lineKey) : null;
 
-        if (!$handler instanceof ShippingHandler || !$handler->supportsCashOnDelivery()) {
-            return null;
-        }
-
-        return self::toMajorUnits($this->shipments()->suggestedCashOnDelivery($this->order(), $handler->key()));
+        return $line instanceof OrderShipmentLine
+            ? self::toMajorUnits($this->shipments()->suggestedCashOnDelivery($this->order(), $line))
+            : null;
     }
 
     private function cashOnDeliveryHelp(mixed $lineKey): string
