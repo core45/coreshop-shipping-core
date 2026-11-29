@@ -75,7 +75,7 @@ return [
             'unavailable' => 'Für diese Sendung ist noch kein Etikett verfügbar.',
             'unsupported' => 'Dieser Versanddienst druckt keine Sammeletiketten.',
         ],
-        'outcome_unknown' => 'Der Versanddienst hat nicht geantwortet, das Paket ist also möglicherweise schon angelegt. Prüfen Sie das Portal des Versanddienstes und nutzen Sie dann „Erneut versuchen“: Es wird dieselbe Sendungsreferenz gesendet.',
+        'outcome_unknown' => 'Der Versanddienst hat nicht geantwortet, das Paket ist also möglicherweise schon angelegt. Prüfen Sie das Portal des Versanddienstes; „Erneut versuchen“ ist :minutes Minuten nach diesem Fehler möglich und sendet dieselbe Sendungsreferenz.',
         'return_exists' => 'Für diese Sendung gibt es bereits eine offene Retoure.',
     ],
     'history' => [

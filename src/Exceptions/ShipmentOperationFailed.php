@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Core45\Shipping\Exceptions;
 
 use Core45\Shipping\Contracts\Capabilities\ProvidesBulkLabels;
+use Core45\Shipping\Shipments\ShipmentService;
 use RuntimeException;
 
 /**
@@ -62,7 +63,7 @@ final class ShipmentOperationFailed extends RuntimeException
 
     public static function outcomeUnknown(): self
     {
-        return new self(__('coreshop-shipping::shipments.errors.outcome_unknown'));
+        return new self(__('coreshop-shipping::shipments.errors.outcome_unknown', ['minutes' => ShipmentService::STUCK_AFTER_MINUTES]));
     }
 
     public static function returnExists(): self

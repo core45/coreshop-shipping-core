@@ -208,7 +208,11 @@ final readonly class ShipmentService
                     throw ShipmentOperationFailed::alreadyExists();
                 }
 
-                $shipment->forceFill(['status' => ShipmentStatus::Created, 'error' => null])->save();
+                // The claim: a fresh updated_at (even when nothing else changes, as on a row
+                // stuck without an error) makes the row not retryable for STUCK_AFTER_MINUTES,
+                // so a second click that waited on this lock stops at the check above.
+                $current->forceFill(['status' => ShipmentStatus::Created, 'error' => null, 'updated_at' => now()])->save();
+                $shipment->setRawAttributes($current->getAttributes(), true);
             });
         } catch (UniqueConstraintViolationException) {
             $shipment->refresh();
@@ -225,9 +229,10 @@ final readonly class ShipmentService
 
     /**
      * Whether Retry may send this shipment to the carrier again: a rejected (Failed) one, or one
-     * whose create call ended without an answer (still Created, no external id, and an error
-     * recorded or no progress for STUCK_AFTER_MINUTES, e.g. the PHP process died mid-call).
-     * The carrier call is idempotent per shipment row (see CreatesShipments), so a retry of an
+     * whose create call ended without an answer (still Created, no external id, and no change
+     * for STUCK_AFTER_MINUTES since the "outcome unknown" error or the last attempt, e.g. the
+     * PHP process died mid-call). The wait lets a slow answer or webhook land first; the
+     * carrier call is idempotent per shipment row (see CreatesShipments), so a retry of an
      * unknown outcome does not register a second parcel.
      */
     public function isRetryable(Shipment $shipment): bool
@@ -244,8 +249,7 @@ final readonly class ShipmentService
             return false;
         }
 
-        return $shipment->error !== null
-            || ($shipment->updated_at !== null && $shipment->updated_at->lt(now()->subMinutes(self::STUCK_AFTER_MINUTES)));
+        return $shipment->updated_at !== null && $shipment->updated_at->lt(now()->subMinutes(self::STUCK_AFTER_MINUTES));
     }
 
     /**

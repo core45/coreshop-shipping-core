@@ -75,7 +75,7 @@ return [
             'unavailable' => 'A label is not available for this shipment yet.',
             'unsupported' => 'This carrier does not print labels in bulk.',
         ],
-        'outcome_unknown' => 'The carrier did not answer, so the parcel may already be registered. Check the carrier panel, then use Retry: the same shipment reference is sent again.',
+        'outcome_unknown' => 'The carrier did not answer, so the parcel may already be registered. Check the carrier panel; Retry opens :minutes minutes after this error and sends the same shipment reference again.',
         'return_exists' => 'This shipment already has an open return.',
     ],
     'history' => [
