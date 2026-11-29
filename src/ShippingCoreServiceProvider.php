@@ -8,6 +8,7 @@ use App\Models\Order;
 use Core45\Shipping\Console\ExpireReturnsCommand;
 use Core45\Shipping\Console\ShippingDoctorCommand;
 use Core45\Shipping\Contracts\ResolvesOrderShipmentLines;
+use Core45\Shipping\Doctor\ShippingDoctor;
 use Core45\Shipping\Events\ShipmentStatusChanged;
 use Core45\Shipping\Listeners\SyncOrderStatusFromShipment;
 use Core45\Shipping\Models\Shipment;
@@ -29,6 +30,13 @@ final class ShippingCoreServiceProvider extends ServiceProvider
         // and Core45\InPost sorts before Core45\Shipping, so resolving the registry from a
         // register() would build a throwaway instance and the handler would vanish.
         $this->app->singleton(ShippingHandlerRegistry::class);
+
+        // Carrier packages tag ProvidesDoctorChecks sources with ShippingDoctor::CHECKS_TAG.
+        $this->app->bind(ShippingDoctor::class, fn ($app): ShippingDoctor => new ShippingDoctor(
+            $app->make(ShippingHandlerRegistry::class),
+            null,
+            $app->tagged(ShippingDoctor::CHECKS_TAG),
+        ));
 
         // A host whose order data has another shape binds its own resolver.
         $this->app->bindIf(ResolvesOrderShipmentLines::class, OrderDataShipmentLines::class);

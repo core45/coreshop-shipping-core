@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Core45\Shipping\Doctor;
 
 use Core45\Shipping\Contracts\Capabilities\QuotesShippingPrices;
+use Core45\Shipping\Contracts\ProvidesDoctorChecks;
 use Core45\Shipping\OnDeliveryPaymentMap;
 use Core45\Shipping\ShippingHandlerRegistry;
 use Illuminate\Support\Facades\DB;
@@ -16,11 +17,13 @@ use Throwable;
 use UnexpectedValueException;
 
 /**
- * Builds the checks shown by shipping:doctor: the core checks first, then each registered
- * handler's diagnose() in registration order.
+ * Builds the checks shown by shipping:doctor: the core checks first, then the tagged
+ * ProvidesDoctorChecks sources, then each registered handler's diagnose() in registration order.
  */
 final readonly class ShippingDoctor
 {
+    public const string CHECKS_TAG = 'coreshop-shipping.doctor-checks';
+
     private const string LEGACY_CONSTANT = 'DELIVERY_POINT_SHIPPING_ID';
 
     private const string INSTALL_ADOPTION = 'Host adoption';
@@ -32,10 +35,12 @@ final readonly class ShippingDoctor
 
     /**
      * @param  string|null  $legacyScanPath  Directory scanned for the legacy constant; defaults to base_path('app').
+     * @param  iterable<ProvidesDoctorChecks>  $checkProviders  Sources tagged with CHECKS_TAG; they run without any handler registered.
      */
     public function __construct(
         private ShippingHandlerRegistry $registry,
         private ?string $legacyScanPath = null,
+        private iterable $checkProviders = [],
     ) {}
 
     /**
@@ -63,6 +68,28 @@ final readonly class ShippingDoctor
             ...$this->paymentRuleChecks(),
             ...$this->quoteSelfTestChecks(),
         ];
+
+        foreach ($this->checkProviders as $provider) {
+            try {
+                /** @var mixed $result */
+                $result = $provider->doctorChecks();
+
+                if (!is_array($result) || !array_is_list($result) || array_filter($result, static fn (mixed $item): bool => !$item instanceof DoctorCheck) !== []) {
+                    throw new UnexpectedValueException('doctorChecks() must return a list of DoctorCheck objects');
+                }
+
+                foreach ($result as $check) {
+                    $checks[] = $check;
+                }
+            } catch (Throwable $exception) {
+                $checks[] = new DoctorCheck(
+                    id: 'core.doctor_provider.'.class_basename($provider),
+                    passed: false,
+                    severity: DoctorSeverity::Error,
+                    message: 'Doctor check provider '.class_basename($provider).' failed: '.$this->describe($exception),
+                );
+            }
+        }
 
         foreach ($this->registry->all() as $key => $handler) {
             try {

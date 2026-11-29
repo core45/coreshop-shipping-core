@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Models\Currency;
 use App\Models\Shipping;
 use Carbon\CarbonImmutable;
+use Core45\Shipping\Contracts\ProvidesDoctorChecks;
 use Core45\Shipping\Contracts\ShippingHandler;
 use Core45\Shipping\DeliveryPoint;
 use Core45\Shipping\Doctor\DoctorCheck;
@@ -488,4 +489,60 @@ it('warns without a quote call when the self-test request is not flagged selfTes
         ->and($check->severity)->toBe(DoctorSeverity::Warning)
         ->and($check->message)->toContain('selfTest')
         ->and($handler->quoted)->toBe([]);
+});
+
+function checkProvider(callable $checks): ProvidesDoctorChecks
+{
+    return new readonly class($checks) implements ProvidesDoctorChecks
+    {
+        public function __construct(private Closure $checks) {}
+
+        public function doctorChecks(): array
+        {
+            return ($this->checks)();
+        }
+    };
+}
+
+it('runs tagged check providers with no handler registered', function (): void {
+    $provider = checkProvider(fn (): array => [new DoctorCheck('provider.a', true, DoctorSeverity::Error, 'ok')]);
+    $doctor = new ShippingDoctor(app(ShippingHandlerRegistry::class), $this->scanDir, [$provider]);
+
+    $ids = array_map(static fn (DoctorCheck $check): string => $check->id, $doctor->run());
+
+    expect(app(ShippingHandlerRegistry::class)->all())->toBe([])
+        ->and($ids)->toContain('provider.a', 'core.column')
+        ->and(array_search('provider.a', $ids, true))->toBeGreaterThan(array_search('core.column', $ids, true));
+});
+
+it('places provider checks after the core checks and before handler checks', function (): void {
+    app(ShippingHandlerRegistry::class)->extend(new FakeShippingHandler('first', diagnoseChecks: [new DoctorCheck('first.a', true, DoctorSeverity::Error, 'ok')]));
+    $provider = checkProvider(fn (): array => [new DoctorCheck('provider.a', true, DoctorSeverity::Error, 'ok')]);
+
+    $ids = array_map(static fn (DoctorCheck $check): string => $check->id, new ShippingDoctor(app(ShippingHandlerRegistry::class), $this->scanDir, [$provider])->run());
+
+    expect(array_slice($ids, -2))->toBe(['provider.a', 'first.a']);
+});
+
+it('reports a throwing provider as an error', function (): void {
+    $provider = checkProvider(fn (): array => throw new RuntimeException('kaput'));
+
+    $checks = new ShippingDoctor(app(ShippingHandlerRegistry::class), $this->scanDir, [$provider])->run();
+    $error = array_values(array_filter($checks, static fn (DoctorCheck $check): bool => str_starts_with($check->id, 'core.doctor_provider.')));
+
+    expect($error)->toHaveCount(1)
+        ->and($error[0]->passed)->toBeFalse()
+        ->and($error[0]->severity)->toBe(DoctorSeverity::Error)
+        ->and($error[0]->message)->toContain('kaput');
+});
+
+it('reports a provider returning a non-DoctorCheck as an error', function (): void {
+    $provider = checkProvider(fn (): array => ['not a check']);
+
+    $checks = new ShippingDoctor(app(ShippingHandlerRegistry::class), $this->scanDir, [$provider])->run();
+    $error = array_values(array_filter($checks, static fn (DoctorCheck $check): bool => str_starts_with($check->id, 'core.doctor_provider.')));
+
+    expect($error)->toHaveCount(1)
+        ->and($error[0]->passed)->toBeFalse()
+        ->and($error[0]->severity)->toBe(DoctorSeverity::Error);
 });
