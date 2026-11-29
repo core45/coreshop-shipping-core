@@ -1336,12 +1336,33 @@ final readonly class ShipmentService
             // A handler that resolves a lost call its own way says how (ProvidesOperatorMessage).
             $this->logCarrierFailure($exception);
             $message = $exception instanceof ProvidesOperatorMessage ? $exception->operatorMessage() : ShipmentOperationFailed::outcomeUnknown()->getMessage();
-            $shipment->forceFill(['error' => mb_substr($message, 0, self::MAX_ERROR_LENGTH)])->save();
 
-            return $shipment;
+            return $this->recordUnknownOutcome($shipment, $message);
         }
 
         return $this->storeCreated($shipment, $result, 'create');
+    }
+
+    /**
+     * Stores the "outcome unknown" message on the row, re-read under its lock, only while it still
+     * waits for an answer (outbound, Created, no external id). A row another worker completed or
+     * failed during this call is left as it is: the message is about this call only.
+     */
+    private function recordUnknownOutcome(Shipment $shipment, string $message): Shipment
+    {
+        $updated = DB::transaction(static function () use ($shipment, $message): Shipment {
+            $locked = Shipment::query()->whereKey($shipment->getKey())->lockForUpdate()->firstOrFail();
+
+            if (!$locked->is_return && $locked->status === ShipmentStatus::Created && $locked->external_id === null) {
+                $locked->forceFill(['error' => mb_substr($message, 0, self::MAX_ERROR_LENGTH)])->save();
+            }
+
+            return $locked;
+        });
+
+        $shipment->setRawAttributes($updated->getAttributes(), true);
+
+        return $shipment;
     }
 
     /**
@@ -1466,8 +1487,9 @@ final readonly class ShipmentService
      * Records the events and moves the status; saves the shipment. Must run inside a transaction.
      *
      * Carrier events are ordered by the carrier's own timestamps: one older than an already
-     * recorded carrier event only joins the history. Local events ($local: the create result,
-     * an admin cancel) carry the shop's clock, so they are left out of that comparison; a local
+     * recorded carrier event only joins the history. Local events ($local, or an event's own
+     * TrackingEvent::$local: the create result, an admin cancel, a status read without a carrier
+     * time) carry the shop's clock, so they are left out of that comparison; a local
      * event moves the status only forward (or into a final status), so it can never undo a
      * carrier update that landed first.
      *
@@ -1484,16 +1506,17 @@ final readonly class ShipmentService
             // (truncated; a MySQL DATETIME(0) would round a fractional value up instead).
             $occurredAt = $event->occurredAt->setTimezone(date_default_timezone_get())->setMicrosecond(0);
 
+            $isLocal = $local || $event->local;
             $record = ShipmentEvent::query()->createOrFirst(
                 ['shipment_id' => $shipment->getKey(), 'carrier_status' => $event->carrierStatus, 'occurred_at' => $occurredAt],
-                ['status' => $event->status, 'payload' => $event->payload, 'is_local' => $local],
+                ['status' => $event->status, 'payload' => $event->payload, 'is_local' => $isLocal],
             );
 
             if (!$record->wasRecentlyCreated) {
                 continue;
             }
 
-            if ($local) {
+            if ($isLocal) {
                 $shipment->carrier_status ??= $event->carrierStatus;
 
                 if ($event->status instanceof ShipmentStatus && ($event->status->isFinal() || self::stage($event->status) > self::stage($shipment->status))) {

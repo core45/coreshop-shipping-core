@@ -99,6 +99,7 @@ return new class extends Migration
             $table->unsignedInteger('height_mm')->nullable();
             $table->unsignedInteger('depth_mm')->nullable();
             $table->unsignedInteger('unit_weight_g')->nullable();
+            $table->unsignedInteger('weight_coefficient')->default(0);
             $table->timestamps();
         });
 

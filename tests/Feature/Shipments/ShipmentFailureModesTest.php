@@ -217,6 +217,46 @@ it('never lets the create result undo a webhook that landed during the call', fu
     Notification::assertSentTimes(ShipmentTrackingNotification::class, 1);
 });
 
+it('lets a later carrier event apply over a local event stamped after it', function (): void {
+    $shipment = $this->service->create(ShipmentTesting::lockerOrder(), 'bulk');
+
+    // A status read without a carrier time of its own, stamped with the poll time.
+    $this->service->applyTracking($shipment, new TrackingResult([
+        new TrackingEvent('POSTED', now(), ShipmentStatus::InTransit, ['source' => 'order'], local: true),
+    ]));
+    // A local event never moves a status back.
+    $this->service->applyTracking($shipment, new TrackingResult([
+        new TrackingEvent('NEW', now()->addSecond(), ShipmentStatus::Created, local: true),
+    ]));
+
+    expect($shipment->fresh()->status)->toBe(ShipmentStatus::InTransit);
+
+    $this->service->applyTracking($shipment, new TrackingResult([
+        new TrackingEvent('DELIVERED', now()->subMinutes(5), ShipmentStatus::Delivered),
+    ]));
+
+    expect($shipment->fresh()->status)->toBe(ShipmentStatus::Delivered)
+        ->and($shipment->fresh()->events()->where('carrier_status', 'POSTED')->sole()->is_local)->toBeTrue();
+});
+
+it('never writes an unknown-outcome error onto a row another worker completed meanwhile', function (): void {
+    $this->carrier->duringCreate = function (ShipmentRequest $request): never {
+        // Another worker stored its parcel on the row while this call hung.
+        Shipment::query()->whereKey($request->shipment->id)->update(['external_id' => 'EXT-OTHER', 'tracking_number' => 'WB-OTHER']);
+
+        throw new RuntimeException('cURL error 28: Operation timed out');
+    };
+
+    $shipment = $this->service->create(ShipmentTesting::lockerOrder(), 'bulk');
+    $stored = $shipment->fresh();
+
+    expect($stored->external_id)->toBe('EXT-OTHER')
+        ->and($stored->tracking_number)->toBe('WB-OTHER')
+        ->and($stored->error)->toBeNull()
+        ->and($stored->status)->toBe(ShipmentStatus::Created)
+        ->and($shipment->external_id)->toBe('EXT-OTHER');
+});
+
 it('refuses a second return while one is open', function (): void {
     $original = Shipment::factory()->for(ShipmentTesting::lockerOrder())->delivered()->create();
 
