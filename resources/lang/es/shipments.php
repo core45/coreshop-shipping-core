@@ -76,6 +76,7 @@ return [
         'capability_missing' => 'El método de envío ":handler" no admite :capability.',
         'invalid_option' => 'Este método de envío no ofrece el valor de ":option".',
         'cod_not_allowed' => 'El contra reembolso no está disponible para este importe o método de envío.',
+        'cod_exceeds_total' => 'El contra reembolso de todos los paquetes de este pedido superaría el total del pedido (:total). Disponible aún para este paquete: :remaining.',
         'not_in_state' => [
             'cancel' => 'El envío ya no se puede cancelar.',
             'retry' => 'Solo se puede reintentar un envío fallido.',

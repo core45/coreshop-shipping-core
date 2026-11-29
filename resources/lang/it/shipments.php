@@ -76,6 +76,7 @@ return [
         'capability_missing' => 'Il metodo di spedizione ":handler" non supporta :capability.',
         'invalid_option' => 'Il valore di ":option" non è offerto da questo metodo di spedizione.',
         'cod_not_allowed' => 'Il contrassegno non è disponibile per questo importo o metodo di spedizione.',
+        'cod_exceeds_total' => 'Il contrassegno di tutti i pacchi di questo ordine supererebbe il totale dell\'ordine (:total). Ancora disponibile per questo pacco: :remaining.',
         'not_in_state' => [
             'cancel' => 'La spedizione non può più essere annullata.',
             'retry' => 'Si può riprovare solo una spedizione non riuscita.',

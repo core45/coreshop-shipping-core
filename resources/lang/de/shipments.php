@@ -76,6 +76,7 @@ return [
         'capability_missing' => 'Die Versandart ":handler" unterstützt :capability nicht.',
         'invalid_option' => 'Der Wert von ":option" wird von dieser Versandart nicht angeboten.',
         'cod_not_allowed' => 'Nachnahme ist für diesen Betrag oder diese Versandart nicht verfügbar.',
+        'cod_exceeds_total' => 'Die Nachnahme aller Pakete dieser Bestellung würde den Bestellwert (:total) übersteigen. Für dieses Paket noch verfügbar: :remaining.',
         'not_in_state' => [
             'cancel' => 'Die Sendung kann nicht mehr storniert werden.',
             'retry' => 'Nur eine fehlgeschlagene Sendung kann erneut versucht werden.',

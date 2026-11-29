@@ -76,6 +76,7 @@ return [
         'capability_missing' => 'Le mode de livraison « :handler » ne prend pas en charge :capability.',
         'invalid_option' => 'La valeur de « :option » n\'est pas proposée par ce mode de livraison.',
         'cod_not_allowed' => 'Le contre-remboursement n\'est pas disponible pour ce montant ou ce mode de livraison.',
+        'cod_exceeds_total' => 'Le contre-remboursement de tous les colis de cette commande dépasserait le total de la commande (:total). Encore disponible pour ce colis : :remaining.',
         'not_in_state' => [
             'cancel' => 'L\'expédition ne peut plus être annulée.',
             'retry' => 'Seule une expédition échouée peut être réessayée.',

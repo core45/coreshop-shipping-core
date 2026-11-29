@@ -17,6 +17,13 @@ use Illuminate\Support\Facades\Schema;
  * column is needed. Writes that bypass the model (query-builder updates) must keep the
  * column in step themselves.
  *
+ * order_id is nullable and set to NULL when the order row is deleted (force delete): the
+ * shipment and its events stay as the carrier audit trail (and the record of any cash on
+ * delivery). Soft-deleting an order changes nothing here and cancels nothing at the carrier.
+ *
+ * error holds a real failure of the last carrier call; note holds neutral information for the
+ * admin (a return that expired unused, instructions mail still pending).
+ *
  * Guarded by Schema::hasTable so a re-run, or a shop that already has the table, is safe.
  */
 return new class extends Migration
@@ -29,7 +36,7 @@ return new class extends Migration
 
         Schema::create('shipments', function (Blueprint $table): void {
             $table->id();
-            $table->foreignId('order_id')->constrained('orders')->cascadeOnDelete();
+            $table->foreignId('order_id')->nullable()->constrained('orders')->nullOnDelete();
             $table->string('handler', 50)->index();
             // 'bulk' or the cart key (md5) of a separately shipped product.
             $table->string('line_key', 64)->nullable();
@@ -48,6 +55,7 @@ return new class extends Migration
             $table->boolean('is_return')->default(false);
             $table->json('meta')->nullable();
             $table->text('error')->nullable();
+            $table->text('note')->nullable();
             $table->string('active_key', 120)->nullable()->unique();
             $table->timestamp('confirmed_at')->nullable();
             $table->timestamp('delivered_at')->nullable();

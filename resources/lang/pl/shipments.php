@@ -76,6 +76,7 @@ return [
         'capability_missing' => 'Metoda wysyłki ":handler" nie obsługuje :capability.',
         'invalid_option' => 'Wartość pola ":option" nie jest oferowana przez tę metodę wysyłki.',
         'cod_not_allowed' => 'Pobranie nie jest dostępne dla tej kwoty lub metody wysyłki.',
+        'cod_exceeds_total' => 'Pobranie wszystkich paczek tego zamówienia przekroczyłoby wartość zamówienia (:total). Dla tej paczki pozostało: :remaining.',
         'not_in_state' => [
             'cancel' => 'Tej przesyłki nie można już anulować.',
             'retry' => 'Ponowić można tylko przesyłkę z błędem.',

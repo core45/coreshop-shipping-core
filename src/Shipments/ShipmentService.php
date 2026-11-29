@@ -328,7 +328,7 @@ final readonly class ShipmentService
     /**
      * Cancels every return that expired unused (isExpiredUnusedReturn()), each under a row lock
      * and re-checked there: a local Cancelled event (payload source 'expired') and a note in the
-     * row's error column. Returns how many were cancelled.
+     * row's note column (not error: nothing failed). Returns how many were cancelled.
      */
     public function expireUnusedReturns(): int
     {
@@ -893,7 +893,7 @@ final readonly class ShipmentService
             }
 
             $expiresAt = self::returnExpiry($locked) ?? CarbonImmutable::now();
-            $locked->error = __('coreshop-shipping::shipments.notes.return_expired', [
+            $locked->note = __('coreshop-shipping::shipments.notes.return_expired', [
                 'date' => $expiresAt->setTimezone(date_default_timezone_get())->format('d.m.Y H:i'),
             ]);
 

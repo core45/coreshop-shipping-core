@@ -64,9 +64,13 @@ final class ShipmentsRelationManager extends RelationManager
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('order'))
             ->defaultSort('created_at', 'desc')
             ->columns([
+                // The note (a return that expired unused, a mail still pending) is neutral
+                // information, shown in grey under the status; the Error column is for failures.
                 TextColumn::make('status')
                     ->label(__('coreshop-shipping::shipments.columns.status'))
-                    ->badge(),
+                    ->badge()
+                    ->description(fn (Shipment $record): ?string => $record->note)
+                    ->wrap(),
                 TextColumn::make('tracking_number')
                     ->label(__('coreshop-shipping::shipments.columns.tracking_number'))
                     ->placeholder('-')

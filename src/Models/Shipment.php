@@ -20,11 +20,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * A parcel registered (or being registered) with a carrier for one order line.
  *
+ * order_id is NULL once its order was force-deleted: the row stays as the carrier audit trail.
+ *
  * The order gets a `shipments` relation from ShippingCoreServiceProvider
  * (Order::resolveRelationUsing), so the host model needs no edit.
  *
  * @property int $id
- * @property int $order_id
+ * @property int|null $order_id
  * @property string $handler
  * @property string|null $line_key
  * @property string|null $external_id
@@ -40,6 +42,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property bool $is_return
  * @property array<string, mixed>|null $meta
  * @property string|null $error
+ * @property string|null $note
  * @property string|null $active_key
  * @property CarbonInterface|null $confirmed_at
  * @property CarbonInterface|null $delivered_at
@@ -72,6 +75,7 @@ final class Shipment extends Model
         'is_return',
         'meta',
         'error',
+        'note',
         'confirmed_at',
         'delivered_at',
     ];
@@ -108,11 +112,12 @@ final class Shipment extends Model
 
     /**
      * The value of the unique active_key column: set while this is an active outbound
-     * shipment, NULL otherwise (a unique index ignores NULLs on MySQL and SQLite alike).
+     * shipment of an order, NULL otherwise (a unique index ignores NULLs on MySQL and SQLite
+     * alike). A shipment whose order was deleted occupies no line.
      */
     public function computeActiveKey(): ?string
     {
-        if ($this->is_return || !$this->status->isActive()) {
+        if ($this->order_id === null || $this->is_return || !$this->status->isActive()) {
             return null;
         }
 
