@@ -13,12 +13,23 @@ use RuntimeException;
  * translated and never carries credentials or request data.
  *
  * Carrier handlers throw it through carrier() with the carrier's own error text.
+ *
+ * $transient marks a failure that may pass on its own (the carrier could not be reached, timed
+ * out or answered 5xx), as opposed to a refusal: a queued job may retry a transient one later.
  */
 final class ShipmentOperationFailed extends RuntimeException
 {
-    public static function carrier(string $message): self
+    public function __construct(string $message = '', public readonly bool $transient = false)
     {
-        return new self(mb_substr(trim($message), 0, 1000));
+        parent::__construct($message);
+    }
+
+    /**
+     * @param  bool  $transient  true when the carrier was unreachable or failed (timeout, 5xx), not when it refused
+     */
+    public static function carrier(string $message, bool $transient = false): self
+    {
+        return new self(mb_substr(trim($message), 0, 1000), $transient);
     }
 
     public static function alreadyExists(): self
@@ -79,8 +90,11 @@ final class ShipmentOperationFailed extends RuntimeException
         return new self(__('coreshop-shipping::shipments.errors.return_exists'));
     }
 
+    /**
+     * Anything else that went wrong in the carrier call (logged by ShipmentService): transient.
+     */
     public static function unexpected(): self
     {
-        return new self(__('coreshop-shipping::shipments.errors.unexpected'));
+        return new self(__('coreshop-shipping::shipments.errors.unexpected'), transient: true);
     }
 }
