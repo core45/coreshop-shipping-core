@@ -35,6 +35,11 @@ interface CreatesShipments
      * send the row id as the carrier's idempotency key, so a retry never registers a second
      * parcel.
      *
+     * Return the carrier's shipment id synchronously in ShipmentResult::$externalId. A row
+     * left without an external id counts as a lost call and becomes retryable after
+     * ShipmentService::STUCK_AFTER_MINUTES; filling the id in later from a job would let a
+     * Retry click register a second parcel.
+     *
      * @throws ShipmentOperationFailed with an admin-readable message when the carrier rejects the
      *                                 shipment; the row becomes Failed with that message and can be retried
      */

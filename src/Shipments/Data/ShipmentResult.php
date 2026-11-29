@@ -14,7 +14,7 @@ use Core45\Shipping\Enums\ShipmentStatus;
 final readonly class ShipmentResult
 {
     /**
-     * @param  string|null  $externalId  The carrier's shipment id.
+     * @param  string|null  $externalId  The carrier's shipment id. Return it from the create call itself: null means the outcome is unknown and the row becomes retryable.
      * @param  ShipmentStatus  $status  Mapped status right after creation.
      * @param  string|null  $carrierStatus  Raw carrier status, e.g. 'offers_prepared'.
      * @param  string|null  $trackingNumber  Known only once the carrier confirms, for most carriers.
