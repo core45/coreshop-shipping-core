@@ -290,15 +290,19 @@ final readonly class ShipmentService
     }
 
     /**
-     * Re-reads the shipment from the carrier and applies what changed.
+     * Re-reads the shipment from the carrier and applies what changed. The carrier id is read
+     * before the call: an answer that arrives after a Retry moved the row to another parcel is
+     * about the old one and is dropped (see applyTracking()).
      *
      * @throws ShipmentOperationFailed
      */
     public function refresh(Shipment $shipment): Shipment
     {
         $handler = $this->handlerWith($shipment->handler, TracksShipments::class);
+        $expectedExternalId = $shipment->external_id;
+        $result = $this->carrierCall(static fn (): TrackingResult => $handler->track($shipment));
 
-        return $this->applyTracking($shipment, $this->carrierCall(static fn (): TrackingResult => $handler->track($shipment)));
+        return $this->applyTracking($shipment, $result, $expectedExternalId);
     }
 
     /**
@@ -307,11 +311,19 @@ final readonly class ShipmentService
      * carrier status is kept raw in carrier_status while status stays unchanged; a final
      * status is never left. confirmed_at and delivered_at are set on first reaching those
      * stages, and ShipmentStatusChanged fires after commit for every real change.
+     *
+     * $expectedExternalId: the carrier id the result was read for (read before the carrier
+     * call). When the row has another one by now (a Retry moved it to a new parcel), the result
+     * is stale and nothing changes. Null skips the check.
      */
-    public function applyTracking(Shipment $shipment, TrackingResult $result): Shipment
+    public function applyTracking(Shipment $shipment, TrackingResult $result, ?string $expectedExternalId = null): Shipment
     {
-        $updated = DB::transaction(function () use ($shipment, $result): Shipment {
+        $updated = DB::transaction(function () use ($shipment, $result, $expectedExternalId): Shipment {
             $locked = Shipment::query()->whereKey($shipment->getKey())->lockForUpdate()->firstOrFail();
+
+            if (self::isStale($locked, $expectedExternalId)) {
+                return $locked;
+            }
 
             if ($result->trackingNumber !== null && $result->trackingNumber !== '') {
                 $locked->tracking_number = $result->trackingNumber;
@@ -670,14 +682,17 @@ final readonly class ShipmentService
      * rejection the carrier reports later (InPost: every offer unavailable). Frees the line, so
      * Create or Retry may send it again. A Delivered, Returned or Cancelled shipment is left
      * as it is; ShipmentStatusChanged fires only on the change into Failed.
+     *
+     * $expectedExternalId: the carrier id the rejection is about; a row that points at another
+     * parcel by now (a Retry) is left as it is. Null skips the check.
      */
-    public function markFailed(Shipment $shipment, string $message): Shipment
+    public function markFailed(Shipment $shipment, string $message, ?string $expectedExternalId = null): Shipment
     {
-        $updated = DB::transaction(static function () use ($shipment, $message): Shipment {
+        $updated = DB::transaction(static function () use ($shipment, $message, $expectedExternalId): Shipment {
             $locked = Shipment::query()->whereKey($shipment->getKey())->lockForUpdate()->firstOrFail();
             $from = $locked->status;
 
-            if ($from->isFinal() && $from !== ShipmentStatus::Failed) {
+            if (self::isStale($locked, $expectedExternalId) || ($from->isFinal() && $from !== ShipmentStatus::Failed)) {
                 return $locked;
             }
 
@@ -798,6 +813,14 @@ final readonly class ShipmentService
      * @param  callable(): TResult  $call
      * @return TResult
      */
+    /**
+     * Whether a carrier answer read for $expectedExternalId no longer concerns the locked row.
+     */
+    private static function isStale(Shipment $locked, ?string $expectedExternalId): bool
+    {
+        return $expectedExternalId !== null && $locked->external_id !== $expectedExternalId;
+    }
+
     private function carrierCall(callable $call): mixed
     {
         try {
