@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Models\Country;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Product;
 use App\Models\Shipping;
 use Core45\Shipping\Enums\ShipmentStatus;
 use Core45\Shipping\Exceptions\ShipmentOperationFailed;
@@ -359,7 +360,7 @@ function codSplitItem(Order $order, ?string $lineKey, int $unitPrice, int $quant
     $item->order_id = $order->id;
     $item->is_reward = false;
     $item->is_virtual = $virtual;
-    $item->itemable_type = 'App\\Models\\Product';
+    $item->itemable_type = Product::class;
     $item->item_name = 'Item';
     $item->currency = 'PLN';
     $item->quantity = $quantity;

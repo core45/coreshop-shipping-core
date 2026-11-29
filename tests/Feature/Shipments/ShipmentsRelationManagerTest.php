@@ -7,6 +7,7 @@ use App\Filament\Resources\Orders\Pages\EditOrder;
 use App\Filament\Resources\Orders\Pages\ViewOrder;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Product;
 use Core45\Shipping\Enums\ShipmentStatus;
 use Core45\Shipping\Filament\RelationManagers\ShipmentsRelationManager;
 use Core45\Shipping\Models\Shipment;
@@ -269,7 +270,7 @@ function splitCashOnDeliveryOrder(int $bulk, int $separate): Order
         $item = new OrderItem;
         $item->order_id = $order->id;
         $item->is_reward = false;
-        $item->itemable_type = 'App\\Models\\Product';
+        $item->itemable_type = Product::class;
         $item->item_name = 'Item';
         $item->currency = 'PLN';
         $item->quantity = 1;
