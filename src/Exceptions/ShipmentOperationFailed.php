@@ -66,6 +66,14 @@ final class ShipmentOperationFailed extends RuntimeException
         return new self(__('coreshop-shipping::shipments.errors.outcome_unknown', ['minutes' => ShipmentService::STUCK_AFTER_MINUTES]));
     }
 
+    /**
+     * A return whose carrier call ended without an answer: it may exist at the carrier.
+     */
+    public static function returnOutcomeUnknown(): self
+    {
+        return new self(__('coreshop-shipping::shipments.errors.return_outcome_unknown', ['minutes' => ShipmentService::STUCK_AFTER_MINUTES]));
+    }
+
     public static function returnExists(): self
     {
         return new self(__('coreshop-shipping::shipments.errors.return_exists'));

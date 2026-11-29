@@ -24,6 +24,8 @@ return [
         'carrier_status' => 'Carrier status',
         'error' => 'Error',
         'created_at' => 'Created at',
+        'return_code' => 'Return code',
+        'return_expires_at' => 'Return valid until',
     ],
     'line' => [
         'bulk' => 'Whole order',
@@ -77,6 +79,7 @@ return [
         ],
         'outcome_unknown' => 'The carrier did not answer, so the parcel may already be registered. Check the carrier panel; Retry opens :minutes minutes after this error and sends the same shipment reference again.',
         'return_exists' => 'This shipment already has an open return.',
+        'return_outcome_unknown' => 'The carrier did not answer, so the return may already be registered. Check the carrier panel; Retry opens :minutes minutes after this error and registers the return again, which can leave a second, unused return code at the carrier.',
     ],
     'history' => [
         'automatic' => 'set automatically from :carrier shipment :tracking',

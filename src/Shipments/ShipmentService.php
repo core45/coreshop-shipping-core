@@ -57,6 +57,9 @@ final readonly class ShipmentService
      */
     public const string PREVIOUS_EXTERNAL_IDS = 'previous_external_ids';
 
+    /** meta key of a return: when the carrier's return expires (ISO 8601), from ReturnResult::$expiresAt. */
+    public const string RETURN_EXPIRES_AT = 'return_expires_at';
+
     public function __construct(
         private ShippingHandlerRegistry $registry,
         private ResolvesOrderShipmentLines $lines,
@@ -184,7 +187,8 @@ final readonly class ShipmentService
     }
 
     /**
-     * Sends a Failed shipment to the carrier again with the options it was created with.
+     * Sends a Failed shipment to the carrier again with the options it was created with. A
+     * return whose outcome is unknown is sent through CreatesReturns again instead.
      *
      * @throws ShipmentOperationFailed when it is not Failed, or another active shipment took its line meanwhile
      */
@@ -192,6 +196,10 @@ final readonly class ShipmentService
     {
         if (!$this->isRetryable($shipment)) {
             throw ShipmentOperationFailed::notInState('retry');
+        }
+
+        if ($shipment->is_return) {
+            return $this->retryReturn($shipment);
         }
 
         $order = $this->orderOf($shipment);
@@ -250,15 +258,15 @@ final readonly class ShipmentService
      * PHP process died mid-call). The wait lets a slow answer or webhook land first; the
      * carrier call is idempotent per shipment row (see CreatesShipments), so a retry of an
      * unknown outcome does not register a second parcel.
+     *
+     * A return follows the same rule for an unknown outcome only; a carrier without a lookup
+     * (InPost Returns) may then register a second, unused return.
      */
     public function isRetryable(Shipment $shipment): bool
     {
-        if ($shipment->is_return) {
-            return false;
-        }
-
+        // A Failed return is not retried: it no longer counts as open, so Create return is offered again.
         if ($shipment->status === ShipmentStatus::Failed) {
-            return true;
+            return !$shipment->is_return;
         }
 
         if ($shipment->status !== ShipmentStatus::Created || $shipment->external_id !== null) {
@@ -349,13 +357,27 @@ final readonly class ShipmentService
     /**
      * Registers a customer return and stores it as a shipments row with is_return = true.
      *
-     * @throws ShipmentOperationFailed
+     * The row is claimed before the carrier call, like create(). A carrier refusal
+     * (ShipmentOperationFailed) marks it Failed, which frees the shipment for a new return. Any
+     * other failure (timeout, 5xx) leaves the outcome unknown: the row stays Created and open,
+     * so no second return can be created, and Retry resends it after STUCK_AFTER_MINUTES.
+     *
+     * @throws ShipmentOperationFailed when no return is possible, one is already open, the
+     *                                 carrier refuses, or the outcome is unknown
      */
     public function createReturn(Shipment $original): Shipment
     {
         $handler = $this->handlerWith($original->handler, CreatesReturns::class);
 
-        if ($original->is_return || !$handler->canCreateReturn($original)) {
+        if ($original->is_return) {
+            throw ShipmentOperationFailed::notInState('return');
+        }
+
+        if ($this->hasOpenReturn($original)) {
+            throw ShipmentOperationFailed::returnExists();
+        }
+
+        if (!$handler->canCreateReturn($original)) {
             throw ShipmentOperationFailed::notInState('return');
         }
 
@@ -379,31 +401,7 @@ final readonly class ShipmentService
             ]);
         });
 
-        try {
-            $result = $this->carrierCall(static fn () => $handler->createReturn($original));
-        } catch (ShipmentOperationFailed $exception) {
-            $this->markFailed($return, $exception->getMessage());
-
-            throw $exception;
-        }
-
-        return DB::transaction(function () use ($return, $result): Shipment {
-            $return->forceFill([
-                'external_id' => $result->externalId,
-                'tracking_number' => $result->trackingNumber,
-                'meta' => array_filter([
-                    ...($return->meta ?? []),
-                    'return_code' => $result->returnCode,
-                    'label_url' => $result->labelUrl,
-                    'carrier_response' => $result->raw !== [] ? $result->raw : null,
-                ], static fn (mixed $value): bool => $value !== null),
-            ])->save();
-
-            ShipmentCreated::dispatch($return);
-            $this->applyEvents($return, [new TrackingEvent($result->status->value, CarbonImmutable::now(), $result->status, ['source' => 'return'])], local: true);
-
-            return $return;
-        });
+        return $this->registerReturn($return, $original, $handler);
     }
 
     /**
@@ -518,6 +516,94 @@ final readonly class ShipmentService
         }
 
         return $handler;
+    }
+
+    /**
+     * Retry of a return whose carrier call ended without an answer: the same row is claimed
+     * again (a fresh updated_at closes the retry window for a second click) and the carrier
+     * is asked again for the shipment it returns.
+     *
+     * @throws ShipmentOperationFailed
+     */
+    private function retryReturn(Shipment $return): Shipment
+    {
+        $originalId = $return->meta['return_of'] ?? null;
+        $original = is_numeric($originalId) ? Shipment::query()->find((int) $originalId) : null;
+
+        if (!$original instanceof Shipment) {
+            throw ShipmentOperationFailed::notInState('retry');
+        }
+
+        $handler = $this->handlerWith($return->handler, CreatesReturns::class);
+
+        try {
+            DB::transaction(function () use ($return): void {
+                $current = Shipment::query()->whereKey($return->getKey())->lockForUpdate()->firstOrFail();
+
+                if (!$this->isRetryable($current)) {
+                    throw ShipmentOperationFailed::notInState('retry');
+                }
+
+                $current->forceFill(['error' => null, 'updated_at' => now()])->save();
+                $return->setRawAttributes($current->getAttributes(), true);
+            });
+        } catch (ShipmentOperationFailed $exception) {
+            $return->refresh();
+
+            throw $exception;
+        }
+
+        return $this->registerReturn($return, $original, $handler);
+    }
+
+    /**
+     * Calls the carrier for a claimed return row and stores the answer.
+     *
+     * @throws ShipmentOperationFailed
+     */
+    private function registerReturn(Shipment $return, Shipment $original, CreatesReturns&ShippingHandler $handler): Shipment
+    {
+        try {
+            $result = $handler->createReturn($original);
+        } catch (ShipmentOperationFailed $exception) {
+            $this->markFailed($return, $exception->getMessage());
+
+            throw $exception;
+        } catch (Throwable $exception) {
+            // The carrier may have registered the return: the row keeps its claim (Created,
+            // open), so a second Create return is refused; Retry opens after STUCK_AFTER_MINUTES.
+            $this->logCarrierFailure($exception);
+            $unknown = ShipmentOperationFailed::returnOutcomeUnknown();
+            $return->forceFill(['error' => $unknown->getMessage()])->save();
+
+            throw $unknown;
+        }
+
+        $updated = DB::transaction(function () use ($return, $result): Shipment {
+            $locked = Shipment::query()->whereKey($return->getKey())->lockForUpdate()->firstOrFail();
+
+            $locked->forceFill([
+                'external_id' => $result->externalId,
+                'tracking_number' => $result->trackingNumber,
+                'error' => null,
+                'meta' => array_filter([
+                    ...($locked->meta ?? []),
+                    'return_code' => $result->returnCode,
+                    'label_url' => $result->labelUrl,
+                    self::RETURN_EXPIRES_AT => $result->expiresAt?->toIso8601String(),
+                    'carrier_response' => $result->raw !== [] ? $result->raw : null,
+                ], static fn (mixed $value): bool => $value !== null),
+            ])->save();
+
+            ShipmentCreated::dispatch($locked);
+            $this->applyEvents($locked, [new TrackingEvent($result->status->value, CarbonImmutable::now(), $result->status, ['source' => 'return'])], local: true);
+
+            return $locked;
+        });
+
+        $return->setRawAttributes($updated->getAttributes(), true);
+
+        return $updated;
     }
 
     private function register(Shipment $shipment, Order $order, OrderShipmentLine $line, CreatesShipments&ShippingHandler $handler, ShipmentOptions $options): Shipment

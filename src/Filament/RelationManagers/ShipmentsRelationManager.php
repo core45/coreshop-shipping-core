@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Core45\Shipping\Filament\RelationManagers;
 
 use App\Models\Order;
+use Carbon\CarbonImmutable;
 use Core45\Shipping\Contracts\Capabilities\CancelsShipments;
 use Core45\Shipping\Contracts\Capabilities\CreatesReturns;
 use Core45\Shipping\Contracts\Capabilities\CreatesShipments;
@@ -34,6 +35,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use LogicException;
+use Throwable;
 
 /**
  * Shipments of an order, on the order's edit and view pages. Every action calls the
@@ -81,6 +83,16 @@ final class ShipmentsRelationManager extends RelationManager
                 IconColumn::make('is_return')
                     ->label(__('coreshop-shipping::shipments.columns.is_return'))
                     ->boolean(),
+                TextColumn::make('return_code')
+                    ->label(__('coreshop-shipping::shipments.columns.return_code'))
+                    ->state(fn (Shipment $record): ?string => self::returnCode($record))
+                    ->placeholder('-')
+                    ->copyable(),
+                TextColumn::make('return_expires_at')
+                    ->label(__('coreshop-shipping::shipments.columns.return_expires_at'))
+                    ->state(fn (Shipment $record): ?CarbonImmutable => self::returnExpiresAt($record))
+                    ->placeholder('-')
+                    ->dateTime(),
                 TextColumn::make('carrier_status')
                     ->label(__('coreshop-shipping::shipments.columns.carrier_status'))
                     ->placeholder('-')
@@ -257,7 +269,7 @@ final class ShipmentsRelationManager extends RelationManager
             ->color('warning')
             ->visible(fn (Shipment $record): bool => !$this->isReadOnly()
                 && $this->shipments()->isRetryable($record)
-                && $record->shippingHandler() instanceof CreatesShipments)
+                && ($record->is_return ? $record->shippingHandler() instanceof CreatesReturns : $record->shippingHandler() instanceof CreatesShipments))
             ->authorize(fn (Shipment $record): bool => auth()->user()?->can('update', $record) ?? false)
             ->action(function (Shipment $record): void {
                 try {
@@ -279,7 +291,7 @@ final class ShipmentsRelationManager extends RelationManager
                     return;
                 }
 
-                Notification::make()->title(__('coreshop-shipping::shipments.notifications.created'))->success()->send();
+                Notification::make()->title(__($shipment->is_return ? 'coreshop-shipping::shipments.notifications.return_created' : 'coreshop-shipping::shipments.notifications.created'))->success()->send();
             });
     }
 
@@ -409,6 +421,34 @@ final class ShipmentsRelationManager extends RelationManager
         return $help.' '.__('coreshop-shipping::shipments.fields.cod_amount_max', [
             'max' => number_format($max / 100, 2, ',', ' ').' '.$currency,
         ]);
+    }
+
+    /**
+     * The code the customer shows or types at drop-off (meta['return_code']), for return rows.
+     */
+    public static function returnCode(Shipment $shipment): ?string
+    {
+        $code = $shipment->meta['return_code'] ?? null;
+
+        return $shipment->is_return && is_string($code) && $code !== '' ? $code : null;
+    }
+
+    /**
+     * When the carrier stops accepting the return (meta[ShipmentService::RETURN_EXPIRES_AT]).
+     */
+    public static function returnExpiresAt(Shipment $shipment): ?CarbonImmutable
+    {
+        $value = $shipment->meta[ShipmentService::RETURN_EXPIRES_AT] ?? null;
+
+        if (!$shipment->is_return || !is_string($value) || $value === '') {
+            return null;
+        }
+
+        try {
+            return CarbonImmutable::parse($value);
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     private static function optionalString(mixed $value): ?string

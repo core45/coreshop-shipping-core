@@ -24,6 +24,8 @@ return [
         'carrier_status' => 'Statut du transporteur',
         'error' => 'Erreur',
         'created_at' => 'Créée le',
+        'return_code' => 'Code de retour',
+        'return_expires_at' => 'Retour valable jusqu\'au',
     ],
     'line' => [
         'bulk' => 'Commande entière',
@@ -77,6 +79,7 @@ return [
         ],
         'outcome_unknown' => 'Le transporteur n\'a pas répondu, le colis est donc peut-être déjà enregistré. Vérifiez l\'espace du transporteur ; « Réessayer » est disponible :minutes minutes après cette erreur et renvoie la même référence d\'expédition.',
         'return_exists' => 'Cette expédition a déjà un retour ouvert.',
+        'return_outcome_unknown' => 'Le transporteur n\'a pas répondu, le retour est donc peut-être déjà enregistré. Vérifiez l\'espace du transporteur ; « Réessayer » est disponible :minutes minutes après cette erreur et enregistre le retour à nouveau, ce qui peut laisser un second code de retour inutilisé chez le transporteur.',
     ],
     'history' => [
         'automatic' => 'défini automatiquement par l\'expédition :carrier :tracking',

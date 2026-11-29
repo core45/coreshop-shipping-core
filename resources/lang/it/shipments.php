@@ -24,6 +24,8 @@ return [
         'carrier_status' => 'Stato del corriere',
         'error' => 'Errore',
         'created_at' => 'Creata il',
+        'return_code' => 'Codice di reso',
+        'return_expires_at' => 'Reso valido fino al',
     ],
     'line' => [
         'bulk' => 'Ordine intero',
@@ -77,6 +79,7 @@ return [
         ],
         'outcome_unknown' => 'Il corriere non ha risposto, quindi il pacco potrebbe essere già registrato. Controllare il pannello del corriere; «Riprova» è disponibile :minutes minuti dopo questo errore e invia lo stesso riferimento di spedizione.',
         'return_exists' => 'Questa spedizione ha già un reso aperto.',
+        'return_outcome_unknown' => 'Il corriere non ha risposto, quindi il reso potrebbe essere già registrato. Controllare il pannello del corriere; «Riprova» è disponibile :minutes minuti dopo questo errore e registra di nuovo il reso, il che può lasciare presso il corriere un secondo codice di reso inutilizzato.',
     ],
     'history' => [
         'automatic' => 'impostato automaticamente dalla spedizione :carrier :tracking',

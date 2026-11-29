@@ -24,6 +24,8 @@ return [
         'carrier_status' => 'Status przewoźnika',
         'error' => 'Błąd',
         'created_at' => 'Utworzono',
+        'return_code' => 'Kod zwrotu',
+        'return_expires_at' => 'Zwrot ważny do',
     ],
     'line' => [
         'bulk' => 'Całe zamówienie',
@@ -77,6 +79,7 @@ return [
         ],
         'outcome_unknown' => 'Przewoźnik nie odpowiedział, więc paczka mogła już zostać zarejestrowana. Sprawdź panel przewoźnika; „Ponów” będzie dostępne :minutes minut po tym błędzie i wyśle ten sam numer referencyjny przesyłki.',
         'return_exists' => 'Ta przesyłka ma już otwarty zwrot.',
+        'return_outcome_unknown' => 'Przewoźnik nie odpowiedział, więc zwrot mógł już zostać zarejestrowany. Sprawdź panel przewoźnika; „Ponów” będzie dostępne :minutes minut po tym błędzie i zarejestruje zwrot ponownie, co może zostawić u przewoźnika drugi, nieużywany kod zwrotu.',
     ],
     'history' => [
         'automatic' => 'ustawiono automatycznie z przesyłki :carrier :tracking',

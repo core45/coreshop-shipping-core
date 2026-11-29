@@ -24,6 +24,8 @@ return [
         'carrier_status' => 'Estado del transportista',
         'error' => 'Error',
         'created_at' => 'Creado el',
+        'return_code' => 'Código de devolución',
+        'return_expires_at' => 'Devolución válida hasta',
     ],
     'line' => [
         'bulk' => 'Pedido completo',
@@ -77,6 +79,7 @@ return [
         ],
         'outcome_unknown' => 'El transportista no respondió, así que el paquete puede estar ya registrado. Compruebe el panel del transportista; «Reintentar» estará disponible :minutes minutos después de este error y envía la misma referencia de envío.',
         'return_exists' => 'Este envío ya tiene una devolución abierta.',
+        'return_outcome_unknown' => 'El transportista no respondió, así que la devolución puede estar ya registrada. Compruebe el panel del transportista; «Reintentar» estará disponible :minutes minutos después de este error y registra la devolución de nuevo, lo que puede dejar un segundo código de devolución sin usar en el transportista.',
     ],
     'history' => [
         'automatic' => 'establecido automáticamente por el envío de :carrier :tracking',

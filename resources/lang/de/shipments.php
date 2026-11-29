@@ -24,6 +24,8 @@ return [
         'carrier_status' => 'Status des Versanddienstes',
         'error' => 'Fehler',
         'created_at' => 'Angelegt am',
+        'return_code' => 'Retourencode',
+        'return_expires_at' => 'Retoure gültig bis',
     ],
     'line' => [
         'bulk' => 'Gesamte Bestellung',
@@ -77,6 +79,7 @@ return [
         ],
         'outcome_unknown' => 'Der Versanddienst hat nicht geantwortet, das Paket ist also möglicherweise schon angelegt. Prüfen Sie das Portal des Versanddienstes; „Erneut versuchen“ ist :minutes Minuten nach diesem Fehler möglich und sendet dieselbe Sendungsreferenz.',
         'return_exists' => 'Für diese Sendung gibt es bereits eine offene Retoure.',
+        'return_outcome_unknown' => 'Der Versanddienst hat nicht geantwortet, die Retoure ist also möglicherweise schon angelegt. Prüfen Sie das Portal des Versanddienstes; „Erneut versuchen“ ist :minutes Minuten nach diesem Fehler möglich und legt die Retoure erneut an, wodurch beim Versanddienst ein zweiter, ungenutzter Retourencode entstehen kann.',
     ],
     'history' => [
         'automatic' => 'automatisch gesetzt durch :carrier-Sendung :tracking',
