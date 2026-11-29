@@ -48,6 +48,9 @@ final readonly class ShipmentService
     /** A Created row with no external id and no progress for this long counts as a lost create call. */
     public const int STUCK_AFTER_MINUTES = 10;
 
+    /** Longest carrier error kept in shipments.error. */
+    public const int MAX_ERROR_LENGTH = 1000;
+
     public function __construct(
         private ShippingHandlerRegistry $registry,
         private ResolvesOrderShipmentLines $lines,
@@ -556,17 +559,32 @@ final readonly class ShipmentService
         return $updated;
     }
 
-    private function markFailed(Shipment $shipment, string $message): Shipment
+    /**
+     * Marks the shipment Failed with the carrier's reason (cut to MAX_ERROR_LENGTH), for a
+     * rejection the carrier reports later (InPost: every offer unavailable). Frees the line, so
+     * Create or Retry may send it again. A Delivered, Returned or Cancelled shipment is left
+     * as it is; ShipmentStatusChanged fires only on the change into Failed.
+     */
+    public function markFailed(Shipment $shipment, string $message): Shipment
     {
-        $from = $shipment->status;
+        $updated = DB::transaction(static function () use ($shipment, $message): Shipment {
+            $locked = Shipment::query()->whereKey($shipment->getKey())->lockForUpdate()->firstOrFail();
+            $from = $locked->status;
 
-        DB::transaction(function () use ($shipment, $message, $from): void {
-            $shipment->forceFill(['status' => ShipmentStatus::Failed, 'error' => $message])->save();
+            if ($from->isFinal() && $from !== ShipmentStatus::Failed) {
+                return $locked;
+            }
+
+            $locked->forceFill(['status' => ShipmentStatus::Failed, 'error' => mb_substr($message, 0, self::MAX_ERROR_LENGTH)])->save();
 
             if ($from !== ShipmentStatus::Failed) {
-                ShipmentStatusChanged::dispatch($shipment, $from, ShipmentStatus::Failed);
+                ShipmentStatusChanged::dispatch($locked, $from, ShipmentStatus::Failed);
             }
+
+            return $locked;
         });
+
+        $shipment->setRawAttributes($updated->getAttributes(), true);
 
         return $shipment;
     }
