@@ -51,6 +51,12 @@ final readonly class ShipmentService
     /** Longest carrier error kept in shipments.error. */
     public const int MAX_ERROR_LENGTH = 1000;
 
+    /**
+     * meta key: carrier ids a Failed row had before it was retried (the rejected parcels).
+     * Carrier packages must never adopt one of them again (InPost's reference lookup reads it).
+     */
+    public const string PREVIOUS_EXTERNAL_IDS = 'previous_external_ids';
+
     public function __construct(
         private ShippingHandlerRegistry $registry,
         private ResolvesOrderShipmentLines $lines,
@@ -206,6 +212,16 @@ final readonly class ShipmentService
                 // A Failed row must win its line back; an unknown-outcome row still holds it.
                 if ($current->status === ShipmentStatus::Failed && $this->hasActiveShipment($order, (string) $shipment->line_key)) {
                     throw ShipmentOperationFailed::alreadyExists();
+                }
+
+                // A Failed row drops the carrier id of its rejected parcel (kept in meta), so a
+                // poll, refresh or webhook during the new call cannot read that parcel and fail
+                // the row again while the new one is being registered.
+                if ($current->status === ShipmentStatus::Failed && $current->external_id !== null) {
+                    $meta = $current->meta ?? [];
+                    $previous = is_array($meta[self::PREVIOUS_EXTERNAL_IDS] ?? null) ? $meta[self::PREVIOUS_EXTERNAL_IDS] : [];
+                    $meta[self::PREVIOUS_EXTERNAL_IDS] = array_values(array_unique([...$previous, $current->external_id]));
+                    $current->forceFill(['external_id' => null, 'tracking_number' => null, 'carrier_status' => null, 'meta' => $meta]);
                 }
 
                 // The claim: a fresh updated_at (even when nothing else changes, as on a row
