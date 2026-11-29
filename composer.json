@@ -25,10 +25,32 @@
         "illuminate/routing": "^13.0",
         "illuminate/support": "^13.0"
     },
+    "require-dev": {
+        "astrotomic/laravel-translatable": "^11.17",
+        "larastan/larastan": "^3.15",
+        "orchestra/testbench": "^11.0",
+        "pestphp/pest": "^5.3",
+        "pestphp/pest-plugin-laravel": "^5.0",
+        "spatie/laravel-permission": "^6.25"
+    },
     "autoload": {
         "psr-4": {
             "Core45\\Shipping\\": "src/"
         }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "App\\": "tests/Fixtures/app/",
+            "Database\\Factories\\": "tests/Fixtures/database/factories/",
+            "Core45\\Shipping\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "post-autoload-dump": [
+            "@php vendor/bin/testbench package:discover --ansi"
+        ],
+        "test": "pest",
+        "analyse": "phpstan analyse --memory-limit=1G"
     },
     "extra": {
         "branch-alias": {
@@ -41,7 +63,10 @@
         }
     },
     "config": {
-        "sort-packages": true
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
     },
     "minimum-stability": "dev",
     "prefer-stable": true

@@ -134,6 +134,12 @@ its own.
 every registered handler's `diagnose()`. Exit code 0 unless an error-severity check fails
 (warnings never change it). `--json` prints one object `{ok, checks: [...]}` and nothing else.
 
+## Tests
+
+See `tests/README.md`: the tests live in `tests/Feature/`. Standalone, `composer install` then
+`vendor/bin/pest` and `vendor/bin/phpstan analyse` (GitHub Actions: `.github/workflows/ci.yml`, PHP 8.4
+and 8.5); inside the Coreshop host they run in the host suite.
+
 ## For agents
 
 `INSTALL.md` is the install and host adoption procedure. The Boost guideline (`resources/boost/guidelines/core.blade.php`) and the skill `coreshop-shipping-development` (`resources/boost/skills/`) help when writing a carrier package.
