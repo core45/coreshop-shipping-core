@@ -46,6 +46,15 @@ with an underscore, so it cannot collide with a carrier.
 `mergeConfigFrom()` is shallow: a host file that sets `payment_rules` replaces the whole
 array and must restate both keys.
 
+## 1.2.0
+
+- `QuotesShippingPrices` capability: live carrier prices with the zone rate as fallback (INSTALL.md, Live prices and Pair 14), and the price lock (Pair 15).
+- `DeliveryPoint::allowsCashOnDelivery()` for per-point cash on delivery (Pair 16).
+- Wildcard keys and `door`/`point` values in `payment_rules.on_delivery_by_handler`, read through `OnDeliveryPaymentMap` (Pair 17).
+- `ProvidesDoctorChecks` and `DoctorCheckProviders` for doctor checks that do not depend on a registered handler.
+- `ShipmentResult::$forgetMetaKeys` and `ProvidesOperatorMessage` for carrier packages that guard a create call.
+- Host adoption additions: picker props `handler` and `cash-on-delivery` (Pair 7) and the structured alternative address (INSTALL.md).
+
 ## What it provides
 
 | Piece | Purpose |

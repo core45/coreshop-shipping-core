@@ -359,7 +359,17 @@ Change: the handler names its picker component. The blade does not know carriers
 
 Use `$pointHandler->label()` for the carrier name in headings.
 
-Accept: `grep -rn "pickerComponent" resources/views` has a hit, and `php artisan test --compact tests/Feature/Checkout/LockerPaymentSelectionTest.php` passes.
+Since 1.2 the blade also passes two props, so one picker serves every handler of a carrier and can follow the payment choice:
+
+```blade
+<livewire:dynamic-component :is="$pointHandler->pickerComponent()" :handler="$pointHandler->key()" :cash-on-delivery="$this->onDeliveryPaymentSelected" :key="'delivery-point-picker-'.$pointHandler->key()" />
+```
+
+- `handler`: the handler key (`ShippingHandler::key()`). A carrier with one component per service (such as `apaczka_{service_id}`) needs it to know which service the customer picked. A picker that serves one handler ignores it.
+- `cash-on-delivery`: true while the chosen payment method is the on-delivery method of the shipping row (`$this->onDeliveryPaymentSelected` in this shop; use your shop's equivalent). The picker may then show only points that accept cash on delivery.
+- The parent mounts the child once, so a picker must declare `cashOnDelivery` with `#[Reactive]` (as in Pair 8), or a later payment change never reaches it.
+
+Accept: `grep -rn "pickerComponent" resources/views` has a hit, and `php artisan test --compact tests/Feature/Checkout/LockerPaymentSelectionTest.php tests/Feature/Checkout/DeliveryPointSelectionTest.php` passes.
 
 ### Pair 8: hide the street address for point delivery
 
@@ -458,13 +468,112 @@ Accept: a host test places an order with a bulk product, a separately shipped pr
 ### Pair 13: the adoption marker (doctor id: host.adoption.marker)
 
 Anchor: `'adopted'` in `config/coreshop-shipping.php`
-Change: set the value to the contract version doctor names in its message (now `1`). Do this last, after pairs 1 to 12 pass the host tests.
+Change: set the value to the contract version doctor names in its message (now `1`). Do this last, after pairs 1 to 12 and 14 to 17 pass the host tests.
 
 ```php
 'adopted' => 1,
 ```
 
 Accept: doctor id `host.adoption.marker` is `[PASS]`.
+
+### Pair 14: live prices (host test)
+
+Skip this pair if no carrier package of this shop implements `QuotesShippingPrices` (see Live prices). Without one, nothing changes.
+
+Anchors: `ShippingRateResolver` and `describeMethods`
+Change: the rate resolver gains a live variant, and the quote line and the option list both price through it, so the customer never sees one price in the list and another on the line.
+
+1. `LiveShippingPrices` (a `scoped` service, bound in a provider such as `ShippingQuoteServiceProvider`, so the resolver and the quote builder share one memo per request) asks the handler and converts the answer to the **main** currency, because host lines are priced in it. It caches a quote for 600 seconds and a null or failed quote for 60 seconds, keyed by row and request fingerprint (`checkout.live-price.{shippingId}.{fingerprint}`, default cache store). Every `Throwable` gives null and is logged without the request or the exception message.
+2. `ShippingRateResolver::resolveLive(Shipping, ?Country, ShippingPriceContext)` returns the zone rate unless a live quote exists. The zone rate stays the gate: no zone rate for the country means the row is not offered, whatever the carrier would charge. A live price keeps the zone's free-shipping policy, tax and delivery time. In net-prices mode (`system-settings.gross-prices` false) the net is derived from the gross quote.
+3. `ShippingPriceContext` carries what the request needs from one shipping group (the bulk group, or one separate item), built once per quote by the quote builder:
+
+```php
+new ShippingPriceContext(
+    parcels: [$shipping->id => [/* Parcel, ... */]], // only rows whose handler quotes have an entry
+    goodsValue: 12345,                                // gross, minor units of the main currency
+    postcode: '00-001',
+    city: 'Warszawa',
+    pointCode: 'WAW01M',                              // chosen delivery point, or null
+    pointHandler: 'apaczka_21',                       // the handler that resolved pointCode
+);
+```
+
+   The point is sent only to rows bound to `pointHandler`. The request is always prepaid (`cashOnDeliveryAmount: null`): the quote builder never sees the payment method, so the shop absorbs any carrier cash-on-delivery fee.
+4. `ShippingCalculator::describeMethods(Collection, ?Country, int, ?ShippingPriceContext)` takes the same context and prices every offered row through `resolveLive()`. Pass the context from every caller that lists methods (cart, separate lines, selector).
+5. `ShippingQuoteLine` gains `liveQuote` and `liveFingerprint` (the lock in Pair 15) and the resolved rate carries `quotedAt`.
+
+Fallback rules (the same as in Live prices): a null quote, a handler timeout or exception, a quote currency without a usable exchange rate, or a row without a zone rate for the country never block checkout. The first three give the zone rate unchanged; the last hides the row.
+
+Accept: `php artisan test --compact tests/Feature/Checkout/LiveShippingPriceTest.php` passes (it covers the option list matching the line in both price modes, and every fallback).
+
+### Pair 15: price lock (host test)
+
+Anchor: `staleQuote`
+Change: the price the customer was shown is the price they pay for as long as the quote cache lives, even after `cache:clear`. After that, a moved carrier price is refused with both amounts instead of being charged silently.
+
+1. `LiveShippingPrices::lock(int $shippingId, string $fingerprint, ShippingPriceQuote $quote)` seeds the memo with the shown quote when it is younger than 600 seconds and in the main currency. The quote keeps its own `quotedAt`, so a lock is never extended.
+2. `ShippingQuoteBuilder::build()` and `buildFresh()` take an optional last parameter `?ShippingQuote $lockedQuote`. Every line of it with a `liveQuote` and a `liveFingerprint` is locked before the fresh build. `buildFresh()` clears the quote builder's own memos but never the live-price cache.
+3. `CheckoutSnapshotBuilder` stores each live line's quote (`gross_amount`, `currency`, `quoted_at`) in the snapshot, so the card, wallet intent and wallet capture paths lock the same quote.
+4. `OrderCreator` rebuilds the quote at the final boundary and passes the shown quote as `$lockedQuote`. When the version differs and a line was priced live, it throws `ShippingUnavailableException::shippingPriceChanged($expected, $fresh)` (which carries `previousShippingGross` and `currentShippingGross`); any other difference still throws `staleQuote()`.
+5. The checkout component catches `shippingPriceChanged` and shows a notice with both amounts; the customer confirms the new price by paying again. A wallet capture that hits it is refunded with `SNAPSHOT_MISMATCH` and creates no order.
+
+Accept: `php artisan test --compact tests/Feature/Checkout/LiveShippingPriceLockTest.php` passes.
+
+### Pair 16: per-point cash on delivery (host test)
+
+Anchor: `allowsCashOnDelivery`
+Change: a carrier whose pickup points differ in cash-on-delivery support stores `meta['cash_on_delivery']` on the `DeliveryPoint`. `DeliveryPoint::allowsCashOnDelivery()` is false only when that flag is `false`, `0` or `'0'`; an absent key or any other value allows it. The payment rules then refuse on-delivery payment for a point that says no:
+
+```php
+public function onDeliveryRefusal(CheckoutSnapshot $snapshot): ?string
+{
+    // ... the ruled handler key and the on-delivery id for it
+    if ($point instanceof DeliveryPoint && !$point->allowsCashOnDelivery()
+        && $this->handlers->get($ruledKey)?->requiresDeliveryPoint() === true) {
+        return self::REFUSAL_POINT_NO_COD;
+    }
+
+    return null;
+}
+```
+
+`allows()` returns false when `onDeliveryRefusal()` is not null, and the checkout shows the refusal notice next to the payment choice. The refusal applies only when the ruled handler requires a point and an on-delivery id is configured for it, so door delivery and rows without an on-delivery id are not affected.
+
+Accept: `php artisan test --compact tests/Feature/Checkout/PaymentRulesApaczkaTest.php --filter="cash on delivery"` passes (it covers a point that refuses and a point without the flag). If the filter matches nothing, run the whole file.
+
+### Pair 17: wildcard on-delivery mapping (host test)
+
+Anchor: `on_delivery_by_handler`
+Change: one carrier package may register many handler keys (`apaczka_{service_id}`). Map them with a wildcard instead of one entry per key, and give the on-delivery id per delivery kind:
+
+```php
+'payment_rules' => [
+    'on_delivery_payment_ids' => [2, 10, 11],
+    'on_delivery_by_handler' => [
+        '_no_handler' => 2,
+        'inpost_locker' => 10,
+        'apaczka_*' => ['door' => 2, 'point' => 11],
+    ],
+],
+```
+
+- A wildcard key is a handler key prefix ending in an underscore, then a star (`/^[a-z][a-z0-9_]*_\*\z/`). `_no_handler` never matches by wildcard.
+- An exact key beats a wildcard; the longest wildcard prefix beats a shorter one.
+- A value is a payment id, or `['door' => id, 'point' => id]` with exactly those two keys: the handler's `requiresDeliveryPoint()` picks the one that applies.
+- Every id used must also be listed in `on_delivery_payment_ids`. Doctor id `core.payment_rules` fails on an invalid wildcard, a bad value shape or an unlisted id.
+- Shipping-core reads the map through `Core45\Shipping\OnDeliveryPaymentMap`, so `ShipmentService::collectsOnDelivery()` and the doctor agree with the checkout. Read it the same way in the host (`PaymentRules` does); never read the array key directly.
+
+Accept: `php artisan test --compact tests/Feature/Checkout/PaymentRulesApaczkaTest.php --filter="wildcard"` passes, and doctor id `core.payment_rules` is `[PASS]`.
+
+### Doctor checks without a handler (carrier packages)
+
+`shipping:doctor` runs a handler's `diagnose()` only for registered handlers, so a check that must run even when no handler is bound goes in a class implementing `Core45\Shipping\Contracts\ProvidesDoctorChecks`. A carrier package registers it from `boot()`:
+
+```php
+app(\Core45\Shipping\Doctor\DoctorCheckProviders::class)->add(MyCarrierDoctor::class);
+```
+
+Each provider is resolved on its own, so a provider that cannot be built never hides the others, and exception messages are never echoed. Provider checks run after the core checks and before the handlers' `diagnose()`. Ids must be unique (`core.duplicate_ids`). The host does nothing here.
 
 ### Last step of adoption: verify
 
@@ -475,6 +584,17 @@ php artisan test --compact --filter=Shipping
 ```
 
 Expect: doctor ends with `N checks: N passed, 0 warnings, 0 errors. OK` and `exit=0`. Tests: all green. If a test named for checkout fails, fix the host code, not the test. Do not run the full suite; ask the owner to run it.
+
+## Structured alternative address
+
+A customer who ships to an address other than their own enters **street, postcode and city** as three fields, not one free-text line: carriers quote and print labels from them. Skip this section if your shop has no alternative delivery address.
+
+- Order columns (all nullable): `shipping_street` string(255), `shipping_postal_code` string(20), `shipping_city` string(255). `orders.shipping_address` is still written, composed from the three trimmed parts, so readers of the old column keep working; an order placed before the columns exist keeps its free text and null columns.
+- The session entry holds `is_alternative`, `street`, `postcode`, `city` and `country_id` (`ShippingDestinationStore`). An entry written by the old free-text field has none of the three parts, so the destination is **incomplete**: the customer is asked for street, postcode and city, with no 500 and no empty receiver. The postcode and the city are part of the quote version, so changing either rebuilds the snapshot and the live price.
+- Livewire: `$alternativeShippingStreet`, `$alternativeShippingPostcode`, `$alternativeShippingCity`. A transitional property `$alternativeShippingAddress` stays only so checkout tabs opened before the deploy keep working; remove it one release after the deploy (it is marked in the code).
+- Carrier code reads the three parts from the order, never by parsing `shipping_address`.
+
+Accept: `php artisan test --compact tests/Feature/Checkout/StructuredAlternativeAddressTest.php` passes.
 
 ## Payment rules
 
@@ -576,7 +696,16 @@ A handler may price a shipping method live from the carrier by implementing the 
 - `quoteShipping(ShippingPriceRequest $request): ?ShippingPriceQuote` returns the carrier's gross price, or `null` when it cannot quote now. It must enforce its own short timeout.
 - `quoteSelfTestRequest(): ?ShippingPriceRequest` returns a request flagged `selfTest` that the doctor quotes, or `null` when no self-test is possible (the doctor then skips the quote call).
 
-Fallback rule: whenever a handler returns `null`, throws, or answers in a currency that cannot be converted, the host must use the zone rate for that method. A failed quote never blocks checkout.
+Fallback rules, all of them ending in the zone rate (the host adoption is Pair 14):
+
+| Situation | Result |
+|---|---|
+| The handler returns `null` | Zone rate. The miss is cached for 60 seconds, so the carrier is not asked again in that window. |
+| The handler times out or throws | Zone rate. Logged with the row, the handler key and the exception class only. |
+| The quote's currency has no exchange rate, or the conversion fails | Zone rate. |
+| The row has no zone rate for the country | The row is not offered at all. A live price never creates a method the zone does not allow. |
+
+A failed quote never blocks checkout. A handler must enforce its own short timeout; the checkout does not wait longer for it. Quotes are cached 600 seconds and shown prices are locked for that time (Pair 15).
 
 `php artisan shipping:doctor` reports one `core.quote.{handlerKey}` check per quoting handler. A failing check is a warning only.
 
