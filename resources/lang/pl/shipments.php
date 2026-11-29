@@ -78,6 +78,7 @@ return [
         'cod_not_allowed' => 'Pobranie nie jest dostępne dla tej kwoty lub metody wysyłki.',
         'cod_exceeds_total' => 'Pobranie wszystkich paczek tego zamówienia przekroczyłoby wartość zamówienia (:total). Dla tej paczki pozostało: :remaining.',
         'cod_currency_mismatch' => 'Paczka tego zamówienia pobiera należność w innej walucie niż waluta zamówienia (:currency), więc kwot nie można porównać z wartością zamówienia. Sprawdź paczki w panelu przewoźnika.',
+        'cod_not_collected' => 'Ta paczka nie może mieć pobrania: zamówienie jest już opłacone albo klient nie płaci za tę paczkę przy odbiorze.',
         'not_in_state' => [
             'cancel' => 'Tej przesyłki nie można już anulować.',
             'retry' => 'Ponowić można tylko przesyłkę z błędem.',

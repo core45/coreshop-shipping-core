@@ -219,13 +219,13 @@ final readonly class ShipmentService
 
         try {
             $shipment = DB::transaction(function () use ($order, $line, $options): Shipment {
-                Order::query()->whereKey($order->getKey())->lockForUpdate()->first();
+                $locked = $this->lockOrder($order, $line->key);
 
                 if ($this->hasActiveShipment($order, $line->key)) {
                     throw ShipmentOperationFailed::alreadyExists();
                 }
 
-                $this->assertCashOnDeliveryFits($order, $options->codAmount);
+                $this->assertCashOnDeliveryFits($locked, $line, $options->codAmount);
 
                 return Shipment::query()->create([
                     'order_id' => $order->getKey(),
@@ -271,8 +271,8 @@ final readonly class ShipmentService
         $options = ShipmentOptions::fromArray(is_array($stored) ? $stored : []);
 
         try {
-            DB::transaction(function () use ($shipment, $order, $options): void {
-                Order::query()->whereKey($order->getKey())->lockForUpdate()->first();
+            DB::transaction(function () use ($shipment, $order, $line, $options): void {
+                $locked = $this->lockOrder($order, $line->key);
                 $current = Shipment::query()->whereKey($shipment->getKey())->lockForUpdate()->firstOrFail();
 
                 if (!$this->isRetryable($current)) {
@@ -285,9 +285,12 @@ final readonly class ShipmentService
                 }
 
                 // A Failed row's cash on delivery stopped counting; it must still fit next to
-                // the parcels created since.
+                // the parcels created since. Any row may only collect while the customer still
+                // pays on delivery (the order may have been paid since).
                 if ($current->status === ShipmentStatus::Failed) {
-                    $this->assertCashOnDeliveryFits($order, $options->codAmount, (int) $shipment->getKey());
+                    $this->assertCashOnDeliveryFits($locked, $line, $options->codAmount, (int) $shipment->getKey());
+                } else {
+                    $this->assertCollectsOnDelivery($locked, $line, $options->codAmount);
                 }
 
                 // A Failed row drops the carrier id of its rejected parcel (kept in meta), so a
@@ -643,7 +646,7 @@ final readonly class ShipmentService
 
         try {
             $updated = DB::transaction(function () use ($shipment, $order, $externalId, $result): Shipment {
-                Order::query()->whereKey($order->getKey())->lockForUpdate()->first();
+                $lockedOrder = $this->lockOrder($order, (string) $shipment->line_key);
                 $locked = Shipment::query()->whereKey($shipment->getKey())->lockForUpdate()->firstOrFail();
 
                 if ($this->conflictingExternalId($locked) !== $externalId) {
@@ -654,7 +657,7 @@ final readonly class ShipmentService
                     throw ShipmentOperationFailed::alreadyExists();
                 }
 
-                $this->assertCashOnDeliveryFits($order, $result->codAmount, (int) $shipment->getKey());
+                $this->assertCashOnDeliveryFits($lockedOrder, $this->line($lockedOrder, (string) $locked->line_key), $result->codAmount, (int) $shipment->getKey());
 
                 $meta = $locked->meta ?? [];
                 unset($meta[self::CONFLICTING_EXTERNAL_ID]);
@@ -1265,17 +1268,22 @@ final readonly class ShipmentService
     }
 
     /**
-     * Refuses cash on delivery that, with what the order's other active outbound shipments
-     * collect, would exceed the order total. Called under the order's row lock, so two parcels
-     * created at once cannot both take the remainder.
+     * Refuses cash on delivery for a line that does not collect on delivery
+     * (assertCollectsOnDelivery()), next to a parcel in another currency, or that, with what the
+     * order's other parcels reserve (reservedCashOnDelivery()), would exceed the order total.
+     *
+     * $order is the row read under the order's lock (lockOrder()): two parcels created at once
+     * cannot both take the remainder, and a payment recorded meanwhile is seen.
      *
      * @throws ShipmentOperationFailed
      */
-    private function assertCashOnDeliveryFits(Order $order, ?int $codAmount, ?int $exceptShipmentId = null): void
+    private function assertCashOnDeliveryFits(Order $order, ?OrderShipmentLine $line, ?int $codAmount, ?int $exceptShipmentId = null): void
     {
         if ($codAmount === null || $codAmount <= 0) {
             return;
         }
+
+        $this->assertCollectsOnDelivery($order, $line, $codAmount);
 
         if ($this->hasCashOnDeliveryInOtherCurrency($order, $exceptShipmentId)) {
             throw ShipmentOperationFailed::cashOnDeliveryCurrencyMismatch($this->currency($order));
@@ -1344,6 +1352,34 @@ final readonly class ShipmentService
             ->get()
             ->filter(fn (Shipment $shipment): bool => $shipment->status !== ShipmentStatus::Failed || $this->conflictingExternalId($shipment) !== null)
             ->values();
+    }
+
+    /**
+     * Refuses cash on delivery for a parcel the customer does not pay on delivery: a paid order,
+     * a payment method that is not the line's on-delivery method, or a line the order no longer
+     * has (null). $order must be the locked row (lockOrder()).
+     *
+     * @throws ShipmentOperationFailed
+     */
+    private function assertCollectsOnDelivery(Order $order, ?OrderShipmentLine $line, ?int $codAmount): void
+    {
+        if ($codAmount !== null && $codAmount > 0 && (!$line instanceof OrderShipmentLine || !$this->collectsOnDelivery($order, $line))) {
+            throw ShipmentOperationFailed::cashOnDeliveryNotCollected();
+        }
+    }
+
+    /**
+     * Locks the order row and returns it as it is now (a soft-deleted order included), so the
+     * cash-on-delivery checks read the current total and payment state, not a copy loaded
+     * before the lock.
+     *
+     * @throws ShipmentOperationFailed when the order is gone
+     */
+    private function lockOrder(Order $order, string $lineKey): Order
+    {
+        $locked = Order::withTrashed()->whereKey($order->getKey())->lockForUpdate()->first();
+
+        return $locked instanceof Order ? $locked : throw ShipmentOperationFailed::unknownLine($lineKey);
     }
 
     private static function money(int $minor, string $currency): string

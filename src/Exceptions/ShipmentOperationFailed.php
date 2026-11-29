@@ -83,6 +83,16 @@ final class ShipmentOperationFailed extends RuntimeException
     }
 
     /**
+     * Cash on delivery for a parcel the customer does not pay on delivery: the order is paid,
+     * or its payment method is not the on-delivery method of the parcel's handler
+     * (ShipmentService::collectsOnDelivery()).
+     */
+    public static function cashOnDeliveryNotCollected(): self
+    {
+        return new self(__('coreshop-shipping::shipments.errors.cod_not_collected'));
+    }
+
+    /**
      * A parcel of the order collects cash on delivery (or a carrier parcel to adopt carries its
      * amounts) in another currency than the order's $currency, so the amounts cannot be added up
      * against the order total.

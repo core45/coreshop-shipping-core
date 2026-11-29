@@ -78,6 +78,7 @@ return [
         'cod_not_allowed' => 'Il contrassegno non è disponibile per questo importo o metodo di spedizione.',
         'cod_exceeds_total' => 'Il contrassegno di tutti i pacchi di questo ordine supererebbe il totale dell\'ordine (:total). Ancora disponibile per questo pacco: :remaining.',
         'cod_currency_mismatch' => 'Un pacco di questo ordine riscuote il contrassegno in una valuta diversa da quella dell\'ordine (:currency), quindi gli importi non possono essere confrontati con il totale dell\'ordine. Controlla i pacchi nel pannello del corriere.',
+        'cod_not_collected' => 'Questo pacco non può riscuotere il contrassegno: l\'ordine è già pagato oppure il cliente non paga questo pacco alla consegna.',
         'not_in_state' => [
             'cancel' => 'La spedizione non può più essere annullata.',
             'retry' => 'Si può riprovare solo una spedizione non riuscita.',

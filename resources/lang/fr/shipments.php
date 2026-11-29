@@ -78,6 +78,7 @@ return [
         'cod_not_allowed' => 'Le contre-remboursement n\'est pas disponible pour ce montant ou ce mode de livraison.',
         'cod_exceeds_total' => 'Le contre-remboursement de tous les colis de cette commande dépasserait le total de la commande (:total). Encore disponible pour ce colis : :remaining.',
         'cod_currency_mismatch' => 'Un colis de cette commande encaisse le contre-remboursement dans une autre devise que celle de la commande (:currency) : les montants ne peuvent pas être comparés au total de la commande. Vérifiez les colis dans le panneau du transporteur.',
+        'cod_not_collected' => 'Ce colis ne peut pas encaisser de contre-remboursement : la commande est déjà payée, ou le client ne paie pas ce colis à la livraison.',
         'not_in_state' => [
             'cancel' => 'L\'expédition ne peut plus être annulée.',
             'retry' => 'Seule une expédition échouée peut être réessayée.',
