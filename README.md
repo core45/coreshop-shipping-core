@@ -90,14 +90,14 @@ available in that currency, never "no limit".
 Carrier-neutral shipment lifecycle. A handler opts in by implementing any of the optional
 capability interfaces in `Contracts\Capabilities`: `CreatesShipments`, `ProvidesLabels`,
 `ProvidesBulkLabels` (max 100 per call), `TracksShipments`, `CancelsShipments`,
-`CreatesReturns`, `OrdersPickups` (courier pickup of registered parcels). The admin shows an
+`CreatesReturns`, `OrdersPickups` (courier pickup of registered parcels), `AdoptsExistingShipments` (Adopt or Ignore a parcel the carrier refused for a reference mismatch). The admin shows an
 action only when the handler implements it.
 
 | Piece | Purpose |
 |---|---|
 | `shipments`, `shipment_events` tables | One row per parcel (bulk line or a separately shipped cart key); status history unique on (shipment, carrier status, time) |
 | `Enums\ShipmentStatus` | created, confirmed, in_transit, ready_for_pickup, delivered, returned, cancelled, failed (string column, never a DB enum) |
-| `Shipments\ShipmentService` | create (claims the line before calling the carrier), retry (claims the row under its lock; a Failed row's old carrier id moves to `meta['previous_external_ids']`), refresh / `applyTracking()` (idempotent; unknown carrier status kept raw), `markFailed()` (a rejection the carrier reports later; never fails a final shipment), cancel, createReturn, label, bulkLabels |
+| `Shipments\ShipmentService` | create (claims the line before calling the carrier), retry (claims the row under its lock; a Failed row's old carrier id moves to `meta['previous_external_ids']`), refresh / `applyTracking($shipment, $result, ?$expectedExternalId)` (idempotent; unknown carrier status kept raw; `refresh()` reads the carrier id before the call and passes it, so a stale answer changes nothing once a Retry has moved the row to another parcel), `markFailed($shipment, $message, ?$expectedExternalId)` (a rejection the carrier reports later; never fails a final shipment; same stale-id guard), `adoptExisting()` / `ignoreExisting()` (see below), cancel, createReturn, label, bulkLabels |
 | `Events\ShipmentCreated`, `Events\ShipmentStatusChanged` | Dispatched after commit |
 | `Listeners\SyncOrderStatusFromShipment` | D8: confirmed or later sets the order to SHIPPED and mails the tracking link once per shipment; all delivered sets DELIVERED; never downgrades. Switch: system setting `shipping.order_status_sync`, fallback `coreshop-shipping.order_status_sync` (default true) |
 | `Policies\ShipmentPolicy` | Delegates to the host Order policy (`viewAny`, `view`, `update`) |
@@ -109,6 +109,10 @@ action only when the handler implements it.
 edit. Order lines come from `Contracts\ResolvesOrderShipmentLines` (default
 `Shipments\OrderDataShipmentLines`, reading `orders.data`); a host with other order data binds
 its own.
+
+**Transient failures.** `Exceptions\ShipmentOperationFailed` has a `transient` flag: true when the carrier was unreachable, timed out or answered 5xx (`unexpected()` is transient), false for a refusal. A queued job may retry a transient failure and should drop a refusal.
+
+**Reference mismatch.** A handler that looks shipments up by reference before creating one throws `ShipmentOperationFailed::conflict()` when the parcel it finds has other data. The row becomes Failed and keeps the id in `meta['conflicting_external_id']`. If the handler implements `Contracts\Capabilities\AdoptsExistingShipments` (`carrierName()`, `adoptExistingShipment()`), the shipments relation manager offers two row actions (permission `Update:Order`, with a confirm modal): "Adopt :carrier shipment :id" re-reads the parcel, claims the row like Retry and takes over its point, size and amounts; "Ignore shipment :id" moves the id to `meta['previous_external_ids']`, so Retry creates a new parcel.
 
 ## shipping:doctor
 
