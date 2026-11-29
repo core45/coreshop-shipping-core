@@ -23,6 +23,7 @@ final readonly class ShipmentResult
      * @param  string|null  $parcelTemplate  Adoption only: the carrier's parcel size; null keeps the row's.
      * @param  int|null  $codAmount  Adoption only: the carrier's cash on delivery, minor units; null for none.
      * @param  int|null  $insuranceAmount  Adoption only: the carrier's insurance, minor units; null for none.
+     * @param  string|null  $currency  Adoption only: ISO code of $codAmount and $insuranceAmount; null = the shipment's own currency. ShipmentService refuses to adopt amounts in another currency.
      */
     public function __construct(
         public ?string $externalId,
@@ -34,5 +35,6 @@ final readonly class ShipmentResult
         public ?string $parcelTemplate = null,
         public ?int $codAmount = null,
         public ?int $insuranceAmount = null,
+        public ?string $currency = null,
     ) {}
 }

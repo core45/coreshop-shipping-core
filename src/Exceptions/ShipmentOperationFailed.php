@@ -82,6 +82,16 @@ final class ShipmentOperationFailed extends RuntimeException
         return new self(__('coreshop-shipping::shipments.errors.cod_exceeds_total', ['total' => $total, 'remaining' => $remaining]));
     }
 
+    /**
+     * A parcel of the order collects cash on delivery (or a carrier parcel to adopt carries its
+     * amounts) in another currency than the order's $currency, so the amounts cannot be added up
+     * against the order total.
+     */
+    public static function cashOnDeliveryCurrencyMismatch(string $currency): self
+    {
+        return new self(__('coreshop-shipping::shipments.errors.cod_currency_mismatch', ['currency' => $currency]));
+    }
+
     public static function notInState(string $operation): self
     {
         return new self(__('coreshop-shipping::shipments.errors.not_in_state.'.$operation));

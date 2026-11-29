@@ -134,7 +134,7 @@ final readonly class ShipmentService
      */
     public function suggestedCashOnDelivery(Order $order, OrderShipmentLine $line): ?int
     {
-        if (!$this->collectsOnDelivery($order, $line)) {
+        if (!$this->collectsOnDelivery($order, $line) || $this->hasCashOnDeliveryInOtherCurrency($order)) {
             return null;
         }
 
@@ -183,8 +183,7 @@ final readonly class ShipmentService
 
     /**
      * Cash on delivery still to be assigned to a parcel of the order, minor units: the order
-     * total minus what its outbound shipments that are not cancelled or failed collect
-     * (delivered ones included). $exceptShipmentId leaves one shipment out of the sum.
+     * total minus reservedCashOnDelivery(). $exceptShipmentId leaves one shipment out of the sum.
      */
     public function remainingCashOnDelivery(Order $order, ?int $exceptShipmentId = null): int
     {
@@ -630,6 +629,14 @@ final readonly class ShipmentService
 
         if ($result->externalId !== $externalId) {
             throw ShipmentOperationFailed::notInState('adopt');
+        }
+
+        $shipmentCurrency = strtoupper((string) $shipment->currency);
+
+        if ($result->currency !== null
+            && (($result->codAmount ?? 0) > 0 || ($result->insuranceAmount ?? 0) > 0)
+            && strtoupper($result->currency) !== $shipmentCurrency) {
+            throw ShipmentOperationFailed::cashOnDeliveryCurrencyMismatch($shipmentCurrency);
         }
 
         $order = $this->orderOf($shipment);
@@ -1270,6 +1277,10 @@ final readonly class ShipmentService
             return;
         }
 
+        if ($this->hasCashOnDeliveryInOtherCurrency($order, $exceptShipmentId)) {
+            throw ShipmentOperationFailed::cashOnDeliveryCurrencyMismatch($this->currency($order));
+        }
+
         $remaining = $this->remainingCashOnDelivery($order, $exceptShipmentId);
 
         if ($codAmount > $remaining) {
@@ -1283,16 +1294,56 @@ final readonly class ShipmentService
     }
 
     /**
-     * Cash on delivery of the order's outbound shipments that are not cancelled or failed.
+     * Cash on delivery the order's outbound parcels collect or may still collect, minor units of
+     * the order currency (see reservingShipments()). A parcel in another currency is left out of
+     * the sum: hasCashOnDeliveryInOtherCurrency() reports it, and create, retry and adopt refuse
+     * cash on delivery while it exists. $exceptShipmentId leaves one shipment out.
      */
-    private function reservedCashOnDelivery(Order $order, ?int $exceptShipmentId): int
+    public function reservedCashOnDelivery(Order $order, ?int $exceptShipmentId = null): int
     {
-        return (int) Shipment::query()
+        $currency = $this->currency($order);
+
+        return (int) $this->reservingShipments($order, $exceptShipmentId)
+            ->filter(static fn (Shipment $shipment): bool => strtoupper((string) $shipment->currency) === $currency)
+            ->sum('cod_amount');
+    }
+
+    /**
+     * Whether a parcel counted towards reservedCashOnDelivery() collects in a currency other
+     * than the order's: its amount cannot be added up against the order total.
+     */
+    public function hasCashOnDeliveryInOtherCurrency(Order $order, ?int $exceptShipmentId = null): bool
+    {
+        $currency = $this->currency($order);
+
+        return $this->reservingShipments($order, $exceptShipmentId)
+            ->contains(static fn (Shipment $shipment): bool => strtoupper((string) $shipment->currency) !== $currency);
+    }
+
+    /**
+     * The order's outbound shipments with cash on delivery that is or may still be collected:
+     *
+     * - any status but Cancelled and Returned. Delivered parcels collected; in-flight ones will.
+     *   A returned parcel went back to the sender unpaid, so it collected nothing;
+     * - a Failed one only while it points at a carrier parcel the admin has neither adopted nor
+     *   ignored yet (conflictingExternalId()): that parcel may be live at the carrier with its
+     *   cash on delivery.
+     *
+     * Filtered in PHP rather than with a JSON column query, which differs between SQLite and MySQL.
+     *
+     * @return Collection<int, Shipment>
+     */
+    private function reservingShipments(Order $order, ?int $exceptShipmentId): Collection
+    {
+        return Shipment::query()
             ->where('order_id', $order->getKey())
             ->where('is_return', false)
-            ->whereNotIn('status', [ShipmentStatus::Cancelled->value, ShipmentStatus::Failed->value])
+            ->where('cod_amount', '>', 0)
+            ->whereNotIn('status', [ShipmentStatus::Cancelled->value, ShipmentStatus::Returned->value])
             ->when($exceptShipmentId !== null, static fn ($query) => $query->whereKeyNot($exceptShipmentId))
-            ->sum('cod_amount');
+            ->get()
+            ->filter(fn (Shipment $shipment): bool => $shipment->status !== ShipmentStatus::Failed || $this->conflictingExternalId($shipment) !== null)
+            ->values();
     }
 
     private static function money(int $minor, string $currency): string

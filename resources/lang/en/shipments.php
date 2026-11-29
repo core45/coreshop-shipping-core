@@ -77,6 +77,7 @@ return [
         'invalid_option' => 'The value of ":option" is not offered by this shipping method.',
         'cod_not_allowed' => 'Cash on delivery is not available for this amount or shipping method.',
         'cod_exceeds_total' => 'Cash on delivery of all parcels of this order would exceed the order total (:total). Still available for this parcel: :remaining.',
+        'cod_currency_mismatch' => 'A parcel of this order collects cash on delivery in a currency other than the order currency (:currency), so the amounts cannot be checked against the order total. Check the parcels in the carrier panel.',
         'not_in_state' => [
             'cancel' => 'The shipment can no longer be cancelled.',
             'retry' => 'Only a failed shipment can be retried.',
