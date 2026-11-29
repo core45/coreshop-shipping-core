@@ -92,7 +92,7 @@ Return them from `diagnose()`. Each is a `DoctorCheck`: `id`, `passed`, `severit
 - Id is unique and starts with the handler key (`inpost_locker.token`). A duplicate makes core add `core.duplicate_ids`.
 - A failed check gives an exact `file`, an exact `anchor` string, a one-line `fix` and an `installSection` that names a heading of the package's `INSTALL.md`.
 - Severity `error` makes `shipping:doctor` exit 1. Use `warning` for optional things.
-- Never call the carrier's network API in `diagnose()`. Check config, tables, rows and bound handler keys.
+- Prefer local checks in `diagnose()`: config, tables, rows and bound handler keys. A handler may make short, read-only calls to the carrier API (for example "is this token accepted"), but only while its credentials are set, with a short timeout (InPost: 5 seconds), and it must never fail or call anything when the credentials are absent (report "not configured" instead).
 - If `diagnose()` throws, core reports `handler.<key>.diagnose` as a failure. Catch expected failures (for example a missing column) and return a failed check instead.
 - Typical checks: required config present, a `shippings` row bound to the key, a schedule entry exists, a webhook secret set.
 
