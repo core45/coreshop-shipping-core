@@ -272,7 +272,7 @@ final readonly class ShipmentService
         $options = ShipmentOptions::fromArray(is_array($stored) ? $stored : []);
 
         try {
-            DB::transaction(function () use ($shipment, $order): void {
+            DB::transaction(function () use ($shipment, $order, $options): void {
                 Order::query()->whereKey($order->getKey())->lockForUpdate()->first();
                 $current = Shipment::query()->whereKey($shipment->getKey())->lockForUpdate()->firstOrFail();
 
@@ -288,7 +288,7 @@ final readonly class ShipmentService
                 // A Failed row's cash on delivery stopped counting; it must still fit next to
                 // the parcels created since.
                 if ($current->status === ShipmentStatus::Failed) {
-                    $this->assertCashOnDeliveryFits($order, $current->cod_amount, (int) $current->getKey());
+                    $this->assertCashOnDeliveryFits($order, $options->codAmount, (int) $shipment->getKey());
                 }
 
                 // A Failed row drops the carrier id of its rejected parcel (kept in meta), so a
@@ -647,7 +647,7 @@ final readonly class ShipmentService
                     throw ShipmentOperationFailed::alreadyExists();
                 }
 
-                $this->assertCashOnDeliveryFits($order, $result->codAmount, (int) $locked->getKey());
+                $this->assertCashOnDeliveryFits($order, $result->codAmount, (int) $shipment->getKey());
 
                 $meta = $locked->meta ?? [];
                 unset($meta[self::CONFLICTING_EXTERNAL_ID]);
