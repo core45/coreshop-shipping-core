@@ -249,8 +249,10 @@ final readonly class ShipmentService
     }
 
     /**
-     * Sends a Failed shipment to the carrier again with the options it was created with. A
-     * return whose outcome is unknown is sent through CreatesReturns again instead.
+     * Sends a Failed shipment to the carrier again with its stored options (meta['options']: the
+     * ones it was created with, or what an adopted parcel had at the carrier), read under the
+     * row lock; cod_amount and insurance_amount are set to what is sent. A return whose outcome
+     * is unknown is sent through CreatesReturns again instead.
      *
      * @throws ShipmentOperationFailed when it is not Failed, or another active shipment took its line meanwhile
      */
@@ -267,17 +269,20 @@ final readonly class ShipmentService
         $order = $this->orderOf($shipment);
         $line = $this->line($order, (string) $shipment->line_key) ?? throw ShipmentOperationFailed::unknownLine((string) $shipment->line_key);
         $handler = $this->handlerWith($line->handler, CreatesShipments::class);
-        $stored = $shipment->meta['options'] ?? [];
-        $options = ShipmentOptions::fromArray(is_array($stored) ? $stored : []);
+        $options = new ShipmentOptions;
 
         try {
-            DB::transaction(function () use ($shipment, $order, $line, $options): void {
+            DB::transaction(function () use ($shipment, $order, $line, &$options): void {
                 $locked = $this->lockOrder($order, $line->key);
                 $current = Shipment::query()->whereKey($shipment->getKey())->lockForUpdate()->firstOrFail();
 
                 if (!$this->isRetryable($current)) {
                     throw ShipmentOperationFailed::notInState('retry');
                 }
+
+                // The options are read from the locked row: an adopt that landed since rewrote them.
+                $stored = $current->meta['options'] ?? [];
+                $options = ShipmentOptions::fromArray(is_array($stored) ? $stored : []);
 
                 // A Failed row must win its line back; an unknown-outcome row still holds it.
                 if ($current->status === ShipmentStatus::Failed && $this->hasActiveShipment($order, (string) $shipment->line_key)) {
@@ -306,9 +311,18 @@ final readonly class ShipmentService
                 // The claim: a fresh updated_at (even when nothing else changes, as on a row
                 // stuck without an error) makes the row not retryable for STUCK_AFTER_MINUTES,
                 // so a second click that waited on this lock stops at the check above.
+                // The columns say what this attempt sends, so the amounts shown and reserved are the
+                // ones the carrier gets.
                 $meta = $current->meta ?? [];
                 unset($meta[self::CONFLICTING_EXTERNAL_ID]);
-                $current->forceFill(['status' => ShipmentStatus::Created, 'error' => null, 'meta' => $meta, 'updated_at' => now()])->save();
+                $current->forceFill([
+                    'status' => ShipmentStatus::Created,
+                    'error' => null,
+                    'cod_amount' => $options->codAmount,
+                    'insurance_amount' => $options->insuranceAmount,
+                    'meta' => $meta,
+                    'updated_at' => now(),
+                ])->save();
                 $shipment->setRawAttributes($current->getAttributes(), true);
             });
         } catch (UniqueConstraintViolationException) {
@@ -618,8 +632,9 @@ final readonly class ShipmentService
      * parcel, after the admin checked it is the right one: the carrier re-reads it
      * (AdoptsExistingShipments), then the row is claimed like retry() does (order and row
      * locks, the line must still be free) and takes over what the carrier has, its pickup
-     * point, size and amounts included. Nothing is created at the carrier. ShipmentCreated
-     * fires, so tracking starts as for a new parcel.
+     * point, size and amounts included, in the columns and in meta['options'] (what a later
+     * retry() sends). Nothing is created at the carrier. ShipmentCreated fires, so tracking
+     * starts as for a new parcel.
      *
      * @throws ShipmentOperationFailed when there is nothing to adopt, the carrier refuses it,
      *                                 or another shipment took the line meanwhile
@@ -665,6 +680,18 @@ final readonly class ShipmentService
                 if ($result->raw !== []) {
                     $meta['carrier_response'] = $result->raw;
                 }
+
+                // A later Retry sends meta['options']: they become what the carrier has, so a
+                // retry of the adopted parcel neither collects the old amount nor leaves the
+                // columns disagreeing with it. The sending method stays the admin's choice.
+                $stored = is_array($meta['options'] ?? null) ? $meta['options'] : [];
+                $previous = ShipmentOptions::fromArray($stored);
+                $meta['options'] = new ShipmentOptions(
+                    parcelTemplate: $result->parcelTemplate ?? $previous->parcelTemplate,
+                    sendingMethod: $previous->sendingMethod,
+                    codAmount: $result->codAmount,
+                    insuranceAmount: $result->insuranceAmount,
+                )->toArray();
 
                 $locked->forceFill([
                     'status' => ShipmentStatus::Created,
