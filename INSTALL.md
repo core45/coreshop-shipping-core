@@ -514,7 +514,7 @@ Change: the price the customer was shown is the price they pay for as long as th
 1. `LiveShippingPrices::lock(int $shippingId, string $fingerprint, ShippingPriceQuote $quote)` seeds the memo with the shown quote when it is younger than 600 seconds and in the main currency. The quote keeps its own `quotedAt`, so a lock is never extended.
 2. `ShippingQuoteBuilder::build()` and `buildFresh()` take an optional last parameter `?ShippingQuote $lockedQuote`. Every line of it with a `liveQuote` and a `liveFingerprint` is locked before the fresh build. `buildFresh()` clears the quote builder's own memos but never the live-price cache.
 3. `CheckoutSnapshotBuilder` stores each live line's quote (`gross_amount`, `currency`, `quoted_at`) in the snapshot, so the card, wallet intent and wallet capture paths lock the same quote.
-4. `OrderCreator` rebuilds the quote at the final boundary and passes the shown quote as `$lockedQuote`. When the version differs and a line was priced live, it throws `ShippingUnavailableException::shippingPriceChanged($expected, $fresh)` (which carries `previousShippingGross` and `currentShippingGross`); any other difference still throws `staleQuote()`.
+4. `OrderCreator` rebuilds the quote at the final boundary and passes the shown quote as `$lockedQuote`. When the version differs and a line was priced live, it throws `ShippingUnavailableException::shippingPriceChanged($expected, $fresh)` (which carries `previousShippingGross` and `currentShippingGross`) only when **both** hold: the shipping gross total (`grossTotal`) differs, and at least one line of either quote was priced live (`OrderCreator::livePriceMoved()`). Any other version difference (a changed destination, point, cart or method, or a changed zone rate with the same gross total) throws `staleQuote()`, the generic "cart changed" refusal.
 5. The checkout component catches `shippingPriceChanged` and shows a notice with both amounts; the customer confirms the new price by paying again. A wallet capture that hits it is refunded with `SNAPSHOT_MISMATCH` and creates no order.
 
 Accept: `php artisan test --compact tests/Feature/Checkout/LiveShippingPriceLockTest.php` passes.
@@ -539,7 +539,7 @@ public function onDeliveryRefusal(CheckoutSnapshot $snapshot): ?string
 
 `allows()` returns false when `onDeliveryRefusal()` is not null, and the checkout shows the refusal notice next to the payment choice. The refusal applies only when the ruled handler requires a point and an on-delivery id is configured for it, so door delivery and rows without an on-delivery id are not affected.
 
-Accept: `php artisan test --compact tests/Feature/Checkout/PaymentRulesApaczkaTest.php --filter="cash on delivery"` passes (it covers a point that refuses and a point without the flag). If the filter matches nothing, run the whole file.
+Accept: `php artisan test --compact tests/Feature/Checkout/PaymentRulesApaczkaTest.php` passes (the whole file: it covers a point that refuses and a point without the flag).
 
 ### Pair 17: wildcard on-delivery mapping (host test)
 
@@ -593,6 +593,34 @@ A customer who ships to an address other than their own enters **street, postcod
 - The session entry holds `is_alternative`, `street`, `postcode`, `city` and `country_id` (`ShippingDestinationStore`). An entry written by the old free-text field has none of the three parts, so the destination is **incomplete**: the customer is asked for street, postcode and city, with no 500 and no empty receiver. The postcode and the city are part of the quote version, so changing either rebuilds the snapshot and the live price.
 - Livewire: `$alternativeShippingStreet`, `$alternativeShippingPostcode`, `$alternativeShippingCity`. A transitional property `$alternativeShippingAddress` stays only so checkout tabs opened before the deploy keep working; remove it one release after the deploy (it is marked in the code).
 - Carrier code reads the three parts from the order, never by parsing `shipping_address`.
+
+### Detect
+
+Run these in the host before anything else. Skip the conversion only when every check says "already structured".
+
+```bash
+grep -rn "alternativeShippingAddress\|alternative_address\|alternativeAddress" app resources/views
+grep -rn "shipping_address" app resources/views database/migrations
+php artisan db:table orders | grep -E "shipping_(street|postal_code|city)"
+```
+
+- **Already structured:** `db:table orders` lists all three columns, the checkout component has three inputs (street, postcode, city) and no single alternative-address input, and `ShippingDestinationStore` writes `street`, `postcode` and `city`.
+- **Free text:** one input or Livewire property holds the whole alternative address (here it was `$alternativeShippingAddress`), the orders table lacks the columns, and the session or the order stores one string. Any one of these means convert.
+- A shop with no alternative-address field at all skips this section.
+
+Carrier packages depend on this: the Apaczka package's doctor check `apaczka.host.structured_address` (planned for that package's doctor task) fails while the columns are missing, and the carrier package refuses to create a shipment for an order that lacks street, postcode or city, because it cannot print a label from a free-text line.
+### Convert
+
+Never parse the old free-text line into parts: a guess sends parcels to the wrong place. Treat it as incomplete and ask the customer again. Reference implementation: this repository (commits 6fe4a6a9 and 7e364089). Do the steps in order:
+
+1. Migration: add the three nullable columns after `shipping_address` (`database/migrations/2026_12_01_000000_add_structured_shipping_address_to_orders_table.php`), add them to the Order model's `$fillable` and docblock, run `php artisan migrate`.
+2. `ShippingDestination` (`app/DTOs/Checkout/ShippingDestination.php`): add `alternativePostcode` and `alternativeCity` as new trailing parameters with null defaults, so existing constructor calls keep compiling. A destination is complete only when all three parts are non-empty after trimming.
+3. `ShippingDestinationStore` (`app/Services/Checkout/ShippingDestinationStore.php`): write the session keys `is_alternative`, `street`, `postcode`, `city`, `country_id`, and the whole entry at once so a legacy `address` key does not survive. Bound each field to the column length. An entry holding only the old `address` key reads as an incomplete destination.
+4. Checkout component (`app/Livewire/Front/Checkout/ShoppingCartV2.php` and its blade): replace the one input with three, `$alternativeShippingStreet`, `$alternativeShippingPostcode`, `$alternativeShippingCity`, and make the postcode and city part of the quote version. Keep the old property `$alternativeShippingAddress` and its `updatedAlternativeShippingAddress()` hook for one release only, so tabs opened before the deploy keep working; mark it with a removal date.
+5. `OrderCreator::buildOrderData()` (`app/Services/Checkout/OrderCreator.php`): write `shipping_street`, `shipping_postal_code`, `shipping_city` from the destination, and keep `shipping_address` as the composed line of the trimmed parts (`CheckoutData::getShippingAddress()`).
+6. Filament: show and edit the three fields in `app/Filament/Resources/Orders/Schemas/OrderForm.php` and `OrderInfolist.php`. Run `vendor/bin/filacheck <paths> --fix` on them.
+7. Lang keys ("Delivery street", "Delivery postcode", "Delivery city" and the new input labels and errors) in `lang/{locale}.json` for every locale active in `config/laravellocalization.php`, plus `en`.
+8. Copy the acceptance test and adapt it: `tests/Feature/Checkout/StructuredAlternativeAddressTest.php`. Its cases to keep: incomplete until all three parts exist, the order stores the columns and the composed line, a session written by the old free-text field is incomplete, a pre-deploy tab still works, an order placed before the columns keeps its free text.
 
 Accept: `php artisan test --compact tests/Feature/Checkout/StructuredAlternativeAddressTest.php` passes.
 
