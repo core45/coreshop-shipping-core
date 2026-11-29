@@ -1110,8 +1110,11 @@ final readonly class ShipmentService
         usort($events, static fn (TrackingEvent $a, TrackingEvent $b): int => $a->occurredAt <=> $b->occurredAt);
 
         foreach ($events as $event) {
-            // Stored in the application time zone, as Eloquent stores every datetime.
-            $occurredAt = $event->occurredAt->setTimezone(date_default_timezone_get());
+            // Stored in the application time zone, as Eloquent stores every datetime, and in
+            // whole seconds: the one place event times are normalised, so the unique key, the
+            // newest-event comparison and confirmed_at/delivered_at all see the same second
+            // (truncated; a MySQL DATETIME(0) would round a fractional value up instead).
+            $occurredAt = $event->occurredAt->setTimezone(date_default_timezone_get())->setMicrosecond(0);
 
             $record = ShipmentEvent::query()->createOrFirst(
                 ['shipment_id' => $shipment->getKey(), 'carrier_status' => $event->carrierStatus, 'occurred_at' => $occurredAt],
