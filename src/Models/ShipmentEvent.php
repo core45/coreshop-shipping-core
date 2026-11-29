@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ShipmentStatus|null $status
  * @property CarbonInterface $occurred_at
  * @property array<string, mixed>|null $payload
+ * @property bool $is_local
  * @property CarbonInterface|null $created_at
  * @property CarbonInterface|null $updated_at
  * @property-read Shipment|null $shipment
@@ -39,6 +40,7 @@ final class ShipmentEvent extends Model
         'status',
         'occurred_at',
         'payload',
+        'is_local',
     ];
 
     /**
@@ -50,6 +52,7 @@ final class ShipmentEvent extends Model
             'status' => ShipmentStatus::class,
             'occurred_at' => 'datetime',
             'payload' => 'array',
+            'is_local' => 'boolean',
         ];
     }
 

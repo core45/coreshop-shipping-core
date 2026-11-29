@@ -75,6 +75,8 @@ return [
             'unavailable' => 'La etiqueta de este envío aún no está disponible.',
             'unsupported' => 'Este transportista no imprime etiquetas en lote.',
         ],
+        'outcome_unknown' => 'El transportista no respondió, así que el paquete puede estar ya registrado. Compruebe el panel del transportista y luego use «Reintentar»: se envía la misma referencia de envío.',
+        'return_exists' => 'Este envío ya tiene una devolución abierta.',
     ],
     'history' => [
         'automatic' => 'establecido automáticamente por el envío de :carrier :tracking',

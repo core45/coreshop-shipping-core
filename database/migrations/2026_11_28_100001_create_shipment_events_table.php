@@ -29,6 +29,9 @@ return new class extends Migration
             $table->string('status', 50)->nullable();
             $table->dateTime('occurred_at');
             $table->json('payload')->nullable();
+            // True for an event the shop recorded itself (the create result, an admin cancel), stamped
+            // with the shop's clock: those never take part in the newest-carrier-event comparison.
+            $table->boolean('is_local')->default(false);
             $table->timestamps();
 
             $table->unique(['shipment_id', 'carrier_status', 'occurred_at'], 'shipment_events_unique_event');

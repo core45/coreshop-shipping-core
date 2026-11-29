@@ -75,6 +75,8 @@ return [
             'unavailable' => 'Etykieta tej przesyłki nie jest jeszcze dostępna.',
             'unsupported' => 'Ten przewoźnik nie drukuje etykiet zbiorczo.',
         ],
+        'outcome_unknown' => 'Przewoźnik nie odpowiedział, więc paczka mogła już zostać zarejestrowana. Sprawdź panel przewoźnika, a potem użyj „Ponów”: zostanie wysłany ten sam numer referencyjny przesyłki.',
+        'return_exists' => 'Ta przesyłka ma już otwarty zwrot.',
     ],
     'history' => [
         'automatic' => 'ustawiono automatycznie z przesyłki :carrier :tracking',

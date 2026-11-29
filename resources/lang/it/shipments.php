@@ -75,6 +75,8 @@ return [
             'unavailable' => 'L\'etichetta di questa spedizione non è ancora disponibile.',
             'unsupported' => 'Questo corriere non stampa etichette in blocco.',
         ],
+        'outcome_unknown' => 'Il corriere non ha risposto, quindi il pacco potrebbe essere già registrato. Controllare il pannello del corriere, poi usare «Riprova»: viene inviato lo stesso riferimento di spedizione.',
+        'return_exists' => 'Questa spedizione ha già un reso aperto.',
     ],
     'history' => [
         'automatic' => 'impostato automaticamente dalla spedizione :carrier :tracking',

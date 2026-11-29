@@ -60,6 +60,16 @@ final class ShipmentOperationFailed extends RuntimeException
         return new self(__('coreshop-shipping::shipments.errors.labels.'.$reason, ['max' => ProvidesBulkLabels::MAX_LABELS]));
     }
 
+    public static function outcomeUnknown(): self
+    {
+        return new self(__('coreshop-shipping::shipments.errors.outcome_unknown'));
+    }
+
+    public static function returnExists(): self
+    {
+        return new self(__('coreshop-shipping::shipments.errors.return_exists'));
+    }
+
     public static function unexpected(): self
     {
         return new self(__('coreshop-shipping::shipments.errors.unexpected'));

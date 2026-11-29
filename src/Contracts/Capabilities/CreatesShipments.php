@@ -29,6 +29,12 @@ interface CreatesShipments
      * Registers the parcel. Called once per claimed shipments row, outside any database
      * transaction, so a slow carrier never holds a lock.
      *
+     * Must be idempotent per $request->shipment->id / $request->reference: when a call ends
+     * without an answer (timeout, crash) the row stays active with the outcome unknown, and
+     * Retry calls this again for the same row. Look the shipment up by reference first, or
+     * send the row id as the carrier's idempotency key, so a retry never registers a second
+     * parcel.
+     *
      * @throws ShipmentOperationFailed with an admin-readable message when the carrier rejects the
      *                                 shipment; the row becomes Failed with that message and can be retried
      */

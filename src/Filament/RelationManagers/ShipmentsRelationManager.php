@@ -31,6 +31,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use LogicException;
 
@@ -55,6 +56,7 @@ final class ShipmentsRelationManager extends RelationManager
     {
         return $table
             ->recordTitleAttribute('tracking_number')
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('order'))
             ->defaultSort('created_at', 'desc')
             ->columns([
                 TextColumn::make('status')
@@ -63,6 +65,7 @@ final class ShipmentsRelationManager extends RelationManager
                 TextColumn::make('tracking_number')
                     ->label(__('coreshop-shipping::shipments.columns.tracking_number'))
                     ->placeholder('-')
+                    ->searchable()
                     ->copyable()
                     ->url(fn (Shipment $record): ?string => $record->trackingUrl(), shouldOpenInNewTab: true),
                 TextColumn::make('handler')
@@ -73,7 +76,8 @@ final class ShipmentsRelationManager extends RelationManager
                     ->formatStateUsing(fn (?string $state): string => self::lineLabel($state)),
                 TextColumn::make('target_point_code')
                     ->label(__('coreshop-shipping::shipments.columns.target_point'))
-                    ->placeholder('-'),
+                    ->placeholder('-')
+                    ->searchable(),
                 IconColumn::make('is_return')
                     ->label(__('coreshop-shipping::shipments.columns.is_return'))
                     ->boolean(),
@@ -252,8 +256,7 @@ final class ShipmentsRelationManager extends RelationManager
             ->icon(Heroicon::OutlinedArrowPathRoundedSquare)
             ->color('warning')
             ->visible(fn (Shipment $record): bool => !$this->isReadOnly()
-                && $record->status === ShipmentStatus::Failed
-                && !$record->is_return
+                && $this->shipments()->isRetryable($record)
                 && $record->shippingHandler() instanceof CreatesShipments)
             ->authorize(fn (Shipment $record): bool => auth()->user()?->can('update', $record) ?? false)
             ->action(function (Shipment $record): void {
@@ -314,7 +317,8 @@ final class ShipmentsRelationManager extends RelationManager
                 return !$this->isReadOnly()
                     && !$record->is_return
                     && $handler instanceof CreatesReturns
-                    && $handler->canCreateReturn($record);
+                    && $handler->canCreateReturn($record)
+                    && !$this->shipments()->hasOpenReturn($record);
             })
             ->authorize(fn (Shipment $record): bool => auth()->user()?->can('update', $record) ?? false)
             ->action(fn (Shipment $record) => $this->runShipmentOperation(

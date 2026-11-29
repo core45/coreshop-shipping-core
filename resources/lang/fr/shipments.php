@@ -75,6 +75,8 @@ return [
             'unavailable' => 'L\'étiquette de cette expédition n\'est pas encore disponible.',
             'unsupported' => 'Ce transporteur n\'imprime pas d\'étiquettes groupées.',
         ],
+        'outcome_unknown' => 'Le transporteur n\'a pas répondu, le colis est donc peut-être déjà enregistré. Vérifiez l\'espace du transporteur, puis utilisez « Réessayer » : la même référence d\'expédition est renvoyée.',
+        'return_exists' => 'Cette expédition a déjà un retour ouvert.',
     ],
     'history' => [
         'automatic' => 'défini automatiquement par l\'expédition :carrier :tracking',

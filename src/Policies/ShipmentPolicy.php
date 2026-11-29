@@ -72,7 +72,10 @@ final class ShipmentPolicy
 
     private function orderAllows(AuthUser $user, string $ability, Shipment $shipment): bool
     {
-        $order = Order::withTrashed()->find($shipment->order_id);
+        // A relation manager row already has its order loaded; a trashed order is not, so it is looked up.
+        $order = $shipment->relationLoaded('order') && $shipment->order instanceof Order
+            ? $shipment->order
+            : Order::withTrashed()->find($shipment->order_id);
 
         return $order instanceof Order && $user->can($ability, $order);
     }

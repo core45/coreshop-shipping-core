@@ -12,6 +12,7 @@ use Core45\Shipping\Events\ShipmentStatusChanged;
 use Core45\Shipping\Models\Shipment;
 use Core45\Shipping\Notifications\ShipmentTrackingNotification;
 use Core45\Shipping\Shipments\OrderStatusSyncSetting;
+use Core45\Shipping\Shipments\ShipmentService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
@@ -22,10 +23,12 @@ use Illuminate\Support\Facades\Notification;
  *
  * Never downgrades: SHIPPED is set only from PENDING or PROCESSING, DELIVERED only from
  * PENDING, PROCESSING or SHIPPED. A delivered, cancelled, refunded or completed order is left
- * alone. Returns never touch the order. Off when the system setting
- * 'shipping.order_status_sync' (or config coreshop-shipping.order_status_sync) is false.
+ * alone. Returns never touch the order. DELIVERED also waits for every shippable line of the
+ * order to have a shipment: a separate locker line not shipped yet keeps the order SHIPPED.
+ * Off when the system setting 'shipping.order_status_sync' (or config
+ * coreshop-shipping.order_status_sync) is false.
  */
-final class SyncOrderStatusFromShipment
+final readonly class SyncOrderStatusFromShipment
 {
     /** @var list<OrderStatus> */
     private const array SHIPPABLE_FROM = [OrderStatus::PENDING, OrderStatus::PROCESSING];
@@ -34,6 +37,10 @@ final class SyncOrderStatusFromShipment
     private const array DELIVERABLE_FROM = [OrderStatus::PENDING, OrderStatus::PROCESSING, OrderStatus::SHIPPED];
 
     public const string HISTORY_SOURCE = 'coreshop-shipping';
+
+    public function __construct(
+        private ShipmentService $shipments,
+    ) {}
 
     public function handle(ShipmentStatusChanged $event): void
     {
@@ -109,14 +116,28 @@ final class SyncOrderStatusFromShipment
      */
     private function moveOrder(Order $order, OrderStatus $target, array $allowedFrom, Shipment $shipment, bool $clientNotified): void
     {
-        $current = $order->status_id;
+        DB::transaction(function () use ($order, $target, $allowedFrom, $shipment, $clientNotified): void {
+            // Re-read under a lock: an admin cancelling the order meanwhile must win.
+            $locked = Order::query()->whereKey($order->getKey())->lockForUpdate()->first();
 
-        if ($current === $target || ($current instanceof OrderStatus && !in_array($current, $allowedFrom, true))) {
-            return;
-        }
+            if (!$locked instanceof Order) {
+                return;
+            }
 
-        $order->update(['status_id' => $target]);
+            $current = $locked->status_id;
 
+            if ($current === $target || ($current instanceof OrderStatus && !in_array($current, $allowedFrom, true))) {
+                return;
+            }
+
+            $locked->update(['status_id' => $target]);
+            $order->setRawAttributes($locked->getAttributes(), true);
+            $this->writeHistory($locked, $target, $shipment, $clientNotified);
+        });
+    }
+
+    private function writeHistory(Order $order, OrderStatus $target, Shipment $shipment, bool $clientNotified): void
+    {
         $order->history()->create([
             'event' => 'status_changed',
             'details' => $target->label().' ('.__('coreshop-shipping::shipments.history.automatic', [
@@ -131,12 +152,18 @@ final class SyncOrderStatusFromShipment
 
     private function everyShipmentDelivered(Order $order): bool
     {
-        $statuses = Shipment::query()
+        $shipments = Shipment::query()
             ->where('order_id', $order->getKey())
             ->where('is_return', false)
             ->whereNotNull('active_key')
-            ->pluck('status');
+            ->get(['line_key', 'status']);
 
-        return $statuses->isNotEmpty() && $statuses->every(static fn (mixed $status): bool => $status === ShipmentStatus::Delivered);
+        if ($shipments->isEmpty() || !$shipments->every(static fn (Shipment $shipment): bool => $shipment->status === ShipmentStatus::Delivered)) {
+            return false;
+        }
+
+        $shippedLines = $shipments->pluck('line_key')->all();
+
+        return array_all($this->shipments->shippableLines($order), fn ($line) => in_array($line->key, $shippedLines, true));
     }
 }
