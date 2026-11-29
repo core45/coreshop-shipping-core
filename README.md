@@ -1,5 +1,11 @@
 # core45/coreshop-shipping-core
 
+**Install with an AI agent.** Run `composer require core45/coreshop-shipping-core`, then tell any agent:
+
+> Install and configure core45/coreshop-shipping-core by following vendor/core45/coreshop-shipping-core/INSTALL.md.
+
+The file names the exact commands and the host edits. `php artisan shipping:doctor` exits 0 when the install is done.
+
 Shipping handler contract, handler registry, delivery point snapshot and the
 `shippings.handler` column for Coreshop.
 
@@ -108,6 +114,10 @@ its own.
 `DELIVERY_POINT_SHIPPING_ID` uses in `app/`, the shipments tables, the host adoption marker, `payment_rules`, and
 every registered handler's `diagnose()`. Exit code 0 unless an error-severity check fails
 (warnings never change it). `--json` prints one object `{ok, checks: [...]}` and nothing else.
+
+## For agents
+
+`INSTALL.md` is the install and host adoption procedure. The Boost guideline (`resources/boost/guidelines/core.blade.php`) and the skill `coreshop-shipping-development` (`resources/boost/skills/`) help when writing a carrier package.
 
 ## License
 
