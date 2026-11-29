@@ -9,6 +9,7 @@ use Core45\Shipping\Events\ShipmentCreated;
 use Core45\Shipping\Exceptions\ShipmentOperationFailed;
 use Core45\Shipping\Models\Shipment;
 use Core45\Shipping\Notifications\ShipmentTrackingNotification;
+use Core45\Shipping\Shipments\Data\ShipmentOptions;
 use Core45\Shipping\Shipments\Data\ShipmentRequest;
 use Core45\Shipping\Shipments\Data\ShipmentResult;
 use Core45\Shipping\Shipments\Data\TrackingEvent;
@@ -92,6 +93,22 @@ it('drops the handler\'s own meta keys in the write that stores the external id'
     expect($shipment->external_id)->toBe('EXT-'.$shipment->id)
         ->and($shipment->fresh()->meta)->not->toHaveKey('carrier_package')
         ->and($shipment->fresh()->meta)->toHaveKey('options');
+});
+
+it('never lets a handler forget shipping-core\'s own meta keys', function (): void {
+    $shipment = Shipment::factory()->for(ShipmentTesting::lockerOrder())->failed('rejected')->create(['external_id' => 'EXT-OLD', 'meta' => ['options' => (new ShipmentOptions)->toArray()]]);
+    $this->carrier->forgetMetaKeys = ['carrier_package', 'options', ShipmentService::PREVIOUS_EXTERNAL_IDS];
+    $this->carrier->duringCreate = function (ShipmentRequest $request): void {
+        $request->shipment->forceFill(['meta' => [...$request->shipment->meta, 'carrier_package' => ['sent' => 'EXT']]])->save();
+    };
+
+    $retried = $this->service->retry($shipment);
+    $meta = $retried->fresh()->meta;
+
+    expect($retried->external_id)->toBe('EXT-'.$shipment->id)
+        ->and($meta)->not->toHaveKey('carrier_package')
+        ->and($meta['options'])->toBe((new ShipmentOptions)->toArray())
+        ->and($meta[ShipmentService::PREVIOUS_EXTERNAL_IDS])->toBe(['EXT-OLD']);
 });
 
 it('stores the handler\'s own message for a create call with an unknown outcome', function (): void {

@@ -24,7 +24,7 @@ final readonly class ShipmentResult
      * @param  int|null  $codAmount  Adoption only: the carrier's cash on delivery, minor units; null for none.
      * @param  int|null  $insuranceAmount  Adoption only: the carrier's insurance, minor units; null for none.
      * @param  string|null  $currency  Adoption only: ISO code of $codAmount and $insuranceAmount; null = the shipment's own currency. ShipmentService refuses to adopt amounts in another currency.
-     * @param  list<string>  $forgetMetaKeys  Create only: the carrier package's own shipments.meta keys to remove in the same locked write that stores $externalId, e.g. a marker that guarded the create call until the id was stored.
+     * @param  list<string>  $forgetMetaKeys  Create only: the carrier package's own shipments.meta keys to remove in the same locked write that stores $externalId, e.g. a marker that guarded the create call until the id was stored. shipping-core's own keys (ShipmentService::CORE_META_KEYS) are never removed.
      */
     public function __construct(
         public ?string $externalId,

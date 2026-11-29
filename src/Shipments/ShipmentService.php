@@ -76,6 +76,20 @@ final readonly class ShipmentService
     public const string RETURN_EXPIRES_AT = 'return_expires_at';
 
     /**
+     * meta keys shipping-core writes and reads itself. ShipmentResult::$forgetMetaKeys never
+     * removes them: a carrier package forgets only its own keys.
+     */
+    public const array CORE_META_KEYS = [
+        'options',
+        'carrier_response',
+        'return_of',
+        'tracking_notified_at',
+        self::PREVIOUS_EXTERNAL_IDS,
+        self::CONFLICTING_EXTERNAL_ID,
+        self::RETURN_EXPIRES_AT,
+    ];
+
+    /**
      * Pseudo line key of the order items that ship on no line (virtual products, order items
      * without a shipment_line_key) in the cash on delivery split; their value goes to the
      * carrier line (cashOnDeliveryShare()).
@@ -1357,7 +1371,9 @@ final readonly class ShipmentService
     /**
      * Stores a carrier's create answer on the row, re-read under its lock: a webhook may have
      * updated it during the carrier call. $guard may refuse the locked row. The external id and
-     * the removal of $result->forgetMetaKeys are one write.
+     * the removal of $result->forgetMetaKeys are one write. A core key in $result->forgetMetaKeys
+     * (CORE_META_KEYS) is kept, never refused with an exception: the carrier has the parcel by
+     * now, and a throw here would lose its id.
      *
      * @param  (callable(Shipment): void)|null  $guard
      */
@@ -1374,7 +1390,7 @@ final readonly class ShipmentService
 
             unset($meta[self::CONFLICTING_EXTERNAL_ID]);
 
-            foreach ($result->forgetMetaKeys as $key) {
+            foreach (array_diff($result->forgetMetaKeys, self::CORE_META_KEYS) as $key) {
                 unset($meta[$key]);
             }
 
