@@ -229,7 +229,7 @@ it('limits a diagnose exception message and prefixes the class name', function (
 
     $message = doctorCheck('handler.long.diagnose')->message;
 
-    expect($message)->toContain('RuntimeException: xxx')->and(strlen($message))->toBeLessThan(400);
+    expect($message)->toContain('RuntimeException')->and($message)->not->toContain('xxx')->and(strlen($message))->toBeLessThan(400);
 });
 
 it('keeps JSON valid when a message holds invalid UTF-8', function (): void {
@@ -368,7 +368,7 @@ it('appends handler checks in registration order and survives a throwing diagnos
 
     expect(array_slice($ids, -3))->toBe(['first.a', 'handler.boom.diagnose', 'last.a']);
     $boom = doctorCheck('handler.boom.diagnose');
-    expect($boom->passed)->toBeFalse()->and($boom->severity)->toBe(DoctorSeverity::Error)->and($boom->message)->toContain('kaput');
+    expect($boom->passed)->toBeFalse()->and($boom->severity)->toBe(DoctorSeverity::Error)->and($boom->message)->toContain('RuntimeException')->and($boom->message)->not->toContain('kaput');
 });
 
 it('prints one JSON object and exits 0 when no error check fails', function (): void {
@@ -533,7 +533,7 @@ it('reports a throwing provider as an error', function (): void {
     expect($error)->toHaveCount(1)
         ->and($error[0]->passed)->toBeFalse()
         ->and($error[0]->severity)->toBe(DoctorSeverity::Error)
-        ->and($error[0]->message)->toContain('kaput');
+        ->and($error[0]->message)->toContain('RuntimeException')->and($error[0]->message)->not->toContain('kaput');
 });
 
 it('reports a provider returning a non-DoctorCheck as an error', function (): void {
@@ -545,4 +545,14 @@ it('reports a provider returning a non-DoctorCheck as an error', function (): vo
     expect($error)->toHaveCount(1)
         ->and($error[0]->passed)->toBeFalse()
         ->and($error[0]->severity)->toBe(DoctorSeverity::Error);
+});
+
+it('keeps secrets from exception messages out of provider checks', function (): void {
+    $secret = 'sk-synthetic-secret-123';
+    $provider = checkProvider(fn (): array => throw new RuntimeException($secret));
+
+    $checks = new ShippingDoctor(app(ShippingHandlerRegistry::class), $this->scanDir, [$provider])->run();
+    $json = json_encode(array_map(static fn (DoctorCheck $check): string => $check->message, $checks), JSON_THROW_ON_ERROR);
+
+    expect($json)->not->toContain($secret)->and($json)->toContain('RuntimeException');
 });

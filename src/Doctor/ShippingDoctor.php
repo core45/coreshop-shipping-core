@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Core45\Shipping\Doctor;
 
+use ArrayIterator;
 use Core45\Shipping\Contracts\Capabilities\QuotesShippingPrices;
 use Core45\Shipping\Contracts\ProvidesDoctorChecks;
 use Core45\Shipping\OnDeliveryPaymentMap;
 use Core45\Shipping\ShippingHandlerRegistry;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Iterator;
+use IteratorAggregate;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
@@ -69,38 +72,11 @@ final readonly class ShippingDoctor
             ...$this->quoteSelfTestChecks(),
         ];
 
-        foreach ($this->checkProviders as $provider) {
-            try {
-                /** @var mixed $result */
-                $result = $provider->doctorChecks();
-
-                if (!is_array($result) || !array_is_list($result) || array_filter($result, static fn (mixed $item): bool => !$item instanceof DoctorCheck) !== []) {
-                    throw new UnexpectedValueException('doctorChecks() must return a list of DoctorCheck objects');
-                }
-
-                foreach ($result as $check) {
-                    $checks[] = $check;
-                }
-            } catch (Throwable $exception) {
-                $checks[] = new DoctorCheck(
-                    id: 'core.doctor_provider.'.class_basename($provider),
-                    passed: false,
-                    severity: DoctorSeverity::Error,
-                    message: 'Doctor check provider '.class_basename($provider).' failed: '.$this->describe($exception),
-                );
-            }
-        }
+        array_push($checks, ...$this->providerChecks());
 
         foreach ($this->registry->all() as $key => $handler) {
             try {
-                /** @var mixed $result */
-                $result = $handler->diagnose();
-
-                if (!is_array($result) || !array_is_list($result) || array_filter($result, static fn (mixed $item): bool => !$item instanceof DoctorCheck) !== []) {
-                    throw new UnexpectedValueException('diagnose() must return a list of DoctorCheck objects');
-                }
-
-                foreach ($result as $check) {
+                foreach ($this->validatedChecks($handler->diagnose(), 'diagnose()') as $check) {
                     $checks[] = $check;
                 }
             } catch (Throwable $exception) {
@@ -108,7 +84,7 @@ final readonly class ShippingDoctor
                     id: 'handler.'.$key.'.diagnose',
                     passed: false,
                     severity: DoctorSeverity::Error,
-                    message: "diagnose() of handler '{$key}' threw: ".$this->describe($exception),
+                    message: "diagnose() of handler '{$key}' threw ".class_basename($exception).'.',
                 );
             }
         }
@@ -172,6 +148,73 @@ final readonly class ShippingDoctor
         }
 
         return $checks;
+    }
+
+    /**
+     * Checks of the tagged providers. The tagged list is a lazy generator, so resolving a
+     * provider can throw while advancing it: each advance is guarded, and a provider that
+     * cannot be built yields one error check instead of crashing the doctor. A generator
+     * that threw is finished, so providers after the broken one are not run.
+     *
+     * @return list<DoctorCheck>
+     */
+    private function providerChecks(): array
+    {
+        $iterator = match (true) {
+            $this->checkProviders instanceof Iterator => $this->checkProviders,
+            $this->checkProviders instanceof IteratorAggregate => $this->checkProviders->getIterator(),
+            default => new ArrayIterator((array) $this->checkProviders),
+        };
+        /** @var Iterator<mixed, ProvidesDoctorChecks> $iterator */
+        $checks = [];
+        $started = false;
+
+        while (true) {
+            try {
+                $started ? $iterator->next() : $iterator->rewind();
+                $started = true;
+
+                if (!$iterator->valid()) {
+                    return $checks;
+                }
+
+                $provider = $iterator->current();
+            } catch (Throwable $exception) {
+                $checks[] = new DoctorCheck(
+                    id: 'core.doctor_provider.unresolved',
+                    passed: false,
+                    severity: DoctorSeverity::Error,
+                    message: 'A tagged doctor check provider could not be resolved ('.class_basename($exception).').',
+                    fix: 'Fix the container binding of the provider tagged '.self::CHECKS_TAG.'.',
+                );
+
+                return $checks;
+            }
+
+            try {
+                array_push($checks, ...$this->validatedChecks($provider->doctorChecks(), 'doctorChecks()'));
+            } catch (Throwable $exception) {
+                $checks[] = new DoctorCheck(
+                    id: 'core.doctor_provider.'.class_basename($provider),
+                    passed: false,
+                    severity: DoctorSeverity::Error,
+                    message: 'Doctor check provider '.class_basename($provider).' threw '.class_basename($exception).'.',
+                );
+            }
+        }
+    }
+
+    /**
+     * @return list<DoctorCheck>
+     */
+    private function validatedChecks(mixed $result, string $method): array
+    {
+        if (!is_array($result) || !array_is_list($result) || array_filter($result, static fn (mixed $item): bool => !$item instanceof DoctorCheck) !== []) {
+            throw new UnexpectedValueException($method.' must return a list of DoctorCheck objects');
+        }
+
+        /** @var list<DoctorCheck> $result */
+        return $result;
     }
 
     private function quoteFailedCheck(string $id, string $message): DoctorCheck
