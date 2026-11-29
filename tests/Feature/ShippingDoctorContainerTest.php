@@ -63,7 +63,8 @@ it('reports a provider that fails to build and still runs the next one', functio
 });
 
 it('registers each provider class once', function (): void {
-    $providers = app(DoctorCheckProviders::class);
+    // A fresh registry: in a host, installed carrier packages have already added their own.
+    $providers = new DoctorCheckProviders;
     $providers->add(HealthyDoctorProvider::class);
     $providers->add(HealthyDoctorProvider::class);
 
