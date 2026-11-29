@@ -8,7 +8,7 @@ carrier implementing every capability.
 
 The same tests run in two places.
 
-## Standalone (this package's CI)
+## Standalone (in a clean clone of this package)
 
     composer install
     vendor/bin/pest
