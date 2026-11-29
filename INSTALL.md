@@ -448,5 +448,5 @@ Expect two routes under `admin/coreshop-shipping`: `coreshop-shipping.labels.bul
 | Doctor id `handler.<key>.diagnose` | The handler's `diagnose()` threw | Read the message. It is the carrier package's problem. |
 | A customer sees no locker method | The row's handler is not registered (fail closed) | Same as `core.handlers_registered`. |
 | Customer had to choose the point again after deploy | Old session held `delivery_point_id` | Expected. No action. |
-| A shipment is stuck without a carrier id | The carrier call ended without an answer | After 10 minutes (`ShipmentService::STUCK_AFTER_MINUTES`) the admin Retry action works. Retry is idempotent. |
+| A shipment is stuck without a carrier id | The carrier call ended without an answer | 10 minutes (`ShipmentService::STUCK_AFTER_MINUTES`) after the error or the last attempt, the admin Retry action works. Retry is idempotent, and one click claims the row, so a second click stops. |
 | Rolling back the install | | `php artisan migrate:rollback --step=3` only on a copy of the database, after the owner agrees. Remove host edits in reverse order of the pairs. The tables hold shipment history: never drop them without a backup. |

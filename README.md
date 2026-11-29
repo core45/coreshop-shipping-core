@@ -90,13 +90,14 @@ available in that currency, never "no limit".
 Carrier-neutral shipment lifecycle. A handler opts in by implementing any of the optional
 capability interfaces in `Contracts\Capabilities`: `CreatesShipments`, `ProvidesLabels`,
 `ProvidesBulkLabels` (max 100 per call), `TracksShipments`, `CancelsShipments`,
-`CreatesReturns`. The admin shows an action only when the handler implements it.
+`CreatesReturns`, `OrdersPickups` (courier pickup of registered parcels). The admin shows an
+action only when the handler implements it.
 
 | Piece | Purpose |
 |---|---|
 | `shipments`, `shipment_events` tables | One row per parcel (bulk line or a separately shipped cart key); status history unique on (shipment, carrier status, time) |
 | `Enums\ShipmentStatus` | created, confirmed, in_transit, ready_for_pickup, delivered, returned, cancelled, failed (string column, never a DB enum) |
-| `Shipments\ShipmentService` | create (claims the line before calling the carrier), retry, refresh / `applyTracking()` (idempotent; unknown carrier status kept raw), cancel, createReturn, label, bulkLabels |
+| `Shipments\ShipmentService` | create (claims the line before calling the carrier), retry (claims the row under its lock; a Failed row's old carrier id moves to `meta['previous_external_ids']`), refresh / `applyTracking()` (idempotent; unknown carrier status kept raw), `markFailed()` (a rejection the carrier reports later; never fails a final shipment), cancel, createReturn, label, bulkLabels |
 | `Events\ShipmentCreated`, `Events\ShipmentStatusChanged` | Dispatched after commit |
 | `Listeners\SyncOrderStatusFromShipment` | D8: confirmed or later sets the order to SHIPPED and mails the tracking link once per shipment; all delivered sets DELIVERED; never downgrades. Switch: system setting `shipping.order_status_sync`, fallback `coreshop-shipping.order_status_sync` (default true) |
 | `Policies\ShipmentPolicy` | Delegates to the host Order policy (`viewAny`, `view`, `update`) |
