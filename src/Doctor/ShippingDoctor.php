@@ -122,7 +122,13 @@ final readonly class ShippingDoctor
                 $request = $handler->quoteSelfTestRequest();
 
                 if ($request === null) {
-                    $checks[] = new DoctorCheck($id, true, DoctorSeverity::Warning, "Live price self-test of handler '{$key}' skipped: no self-test request is available now.");
+                    $checks[] = new DoctorCheck($id, true, DoctorSeverity::Warning, "Live price self-test of handler '{$key}' skipped: no self-test request is available now.", installSection: 'Live prices');
+
+                    continue;
+                }
+
+                if (!$request->selfTest) {
+                    $checks[] = $this->quoteFailedCheck($id, "Handler '{$key}' returned a self-test request without selfTest set to true; no quote was made.");
 
                     continue;
                 }
@@ -131,7 +137,7 @@ final readonly class ShippingDoctor
 
                 $checks[] = $quote === null
                     ? $this->quoteFailedCheck($id, "Handler '{$key}' returned no quote for its self-test request.")
-                    : new DoctorCheck($id, true, DoctorSeverity::Warning, "Handler '{$key}' answered its live price self-test.");
+                    : new DoctorCheck($id, true, DoctorSeverity::Warning, "Handler '{$key}' answered its live price self-test.", installSection: 'Live prices');
             } catch (Throwable $exception) {
                 $checks[] = $this->quoteFailedCheck($id, "Live price self-test of handler '{$key}' threw ".class_basename($exception).'.');
             }

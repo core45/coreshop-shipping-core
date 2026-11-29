@@ -407,6 +407,7 @@ it('passes core.quote for a quoting handler that answers its self-test', functio
 
     expect($check->passed)->toBeTrue()
         ->and($check->severity)->toBe(DoctorSeverity::Warning)
+        ->and($check->installSection)->toBe('Live prices')
         ->and($handler->quoted)->toHaveCount(1)
         ->and($handler->quoted[0]->selfTest)->toBeTrue();
 });
@@ -446,6 +447,19 @@ it('passes core.quote as skipped without a quote call when the self-test request
     $check = doctorCheck('core.quote.fake_quoting');
 
     expect($check->passed)->toBeTrue()
+        ->and($check->installSection)->toBe('Live prices')
         ->and($check->message)->toContain('skipped')
+        ->and($handler->quoted)->toBe([]);
+});
+
+it('warns without a quote call when the self-test request is not flagged selfTest', function (): void {
+    $handler = quotingHandler();
+    $handler->selfTestRequest = new ShippingPriceRequest(1, 'PL', null, null, null, [new Parcel(null, null, null, null)], 1000, 'PLN');
+
+    $check = doctorCheck('core.quote.fake_quoting');
+
+    expect($check->passed)->toBeFalse()
+        ->and($check->severity)->toBe(DoctorSeverity::Warning)
+        ->and($check->message)->toContain('selfTest')
         ->and($handler->quoted)->toBe([]);
 });

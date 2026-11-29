@@ -586,6 +586,7 @@ Fallback rule: whenever a handler returns `null`, throws, or answers in a curren
 |---|---|---|
 | `shipping:doctor` says `The database could not be queried` (id `core.database`) | DB not reachable or migrations missing | Check `DB_*` in `.env`. Then see Migrations. |
 | `core.column` fails after `migrate` | The migration did not run on this database | Run `php artisan migrate:status` and look for `add_handler_to_shippings_table`. Stop if it is missing; report. |
+| `core.quote.<key>` warns (Live prices) | The handler's self-test quote returned null, threw, or its self-test request was not flagged `selfTest` | Check the carrier credentials and connection. Until it answers, checkout uses the zone rates, so nothing is blocked. See Live prices. |
 | `core.handlers_registered` fails | A row holds a handler key that no package registers | Install the carrier package. Or ask the owner before setting `shippings.handler` to null. Never clear it yourself. |
 | A carrier's handler is missing from `all()` | The carrier provider calls `extend()` in `register()` | It must call it in `boot()`. Report to the carrier package owner. |
 | Doctor id `core.duplicate_ids` | Two checks share an id | Report which handler. Do not rename ids in `vendor/`. |
