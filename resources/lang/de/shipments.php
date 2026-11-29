@@ -20,6 +20,7 @@ return [
         'handler' => 'Versanddienst',
         'line' => 'Bestellposition',
         'target_point' => 'Abholstelle',
+        'cod_amount' => 'Nachnahme',
         'is_return' => 'Retoure',
         'carrier_status' => 'Status des Versanddienstes',
         'error' => 'Fehler',
@@ -38,6 +39,7 @@ return [
         'cod_amount' => 'Nachnahme',
         'cod_amount_help' => 'Bei einer vorausbezahlten Bestellung leer lassen.',
         'cod_amount_max' => 'Höchstbetrag: :max.',
+        'cod_amount_collects_nothing' => 'Ein anderes Paket trägt die Nachnahme dieser Bestellung (das Paket der ganzen Bestellung, falls es noch nicht erstellt ist). Dieses Paket zieht daher nichts ein, und seine Ware geht unbezahlt raus, solange das andere Paket nicht eingelöst wird. Geben Sie einen Betrag ein, um die Summe aufzuteilen.',
         'insurance_amount' => 'Versicherung',
         'checked_no_existing_return' => 'Ich habe das :carrier-Portal geprüft, dort gibt es keine Retoure für diese Bestellung',
         'existing_return_id' => 'Retouren-ID aus dem :carrier-Portal',
@@ -104,6 +106,11 @@ return [
     ],
     'notes' => [
         'return_expired' => 'Die Retoure ist am :date ungenutzt abgelaufen und wurde automatisch storniert.',
+    ],
+    'warnings' => [
+        'cod_collects_nothing' => 'Zieht bei Zustellung nichts ein: Die Ware geht unbezahlt raus, sofern nicht ein anderes Paket der Bestellung den Gesamtbetrag einzieht.',
+        'cod_under_collected' => 'Die Pakete dieser Bestellung ziehen :collected per Nachnahme ein, der Bestellwert beträgt :total: :missing ist noch keinem Paket zugeordnet.',
+        'cod_not_collected' => 'Pakete dieser Bestellung ziehen :amount per Nachnahme ein, aber der Kunde zahlt nicht mehr bei Zustellung (die Bestellung ist bezahlt oder die Zahlungsart wurde geändert). Korrigieren oder stornieren Sie sie im Portal des Versanddienstleisters, damit der Kunde nicht doppelt zahlt.',
     ],
     'history' => [
         'automatic' => 'automatisch gesetzt durch :carrier-Sendung :tracking',

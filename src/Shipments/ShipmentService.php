@@ -126,11 +126,17 @@ final readonly class ShipmentService
     /**
      * Cash on delivery the Create form proposes for $line, minor units; null = none.
      *
-     * Only for a line that collects on delivery (collectsOnDelivery()). The order total is
-     * shared by all its parcels, so two parcels never both default to the full price: the bulk
-     * line gets what is left to collect (remainingCashOnDelivery()); a separate line gets nothing
-     * while the bulk line collects on delivery and has no active shipment yet (the bulk parcel
-     * carries the order's cash), else what is left. A second parcel therefore usually gets null.
+     * Only for a line that collects on delivery (collectsOnDelivery()), and none while a parcel
+     * collects in another currency (hasCashOnDeliveryInOtherCurrency()). The order total is
+     * shared by all its parcels, so two parcels never both default to the full price: the whole
+     * remainder (remainingCashOnDelivery()) goes to the first collecting parcel. A separate line
+     * gets nothing while the bulk line collects on delivery, can be shipped and has never had a
+     * shipment (the bulk parcel will carry the order's cash); once the bulk line was shipped,
+     * even if that parcel was cancelled or failed since, it gets what is left. A later parcel
+     * therefore usually gets null, and the admin panel warns that it collects nothing.
+     *
+     * The total is not split per line: the order items record no cart key, so they cannot be
+     * mapped to the lines, and their prices are before the order's discounts.
      */
     public function suggestedCashOnDelivery(Order $order, OrderShipmentLine $line): ?int
     {
@@ -143,7 +149,7 @@ final readonly class ShipmentService
                 if ($other->isBulk()
                     && $this->registry->get($other->handler) instanceof CreatesShipments
                     && $this->collectsOnDelivery($order, $other)
-                    && !$this->hasActiveShipment($order, $other->key)) {
+                    && !$this->hasEverShipped($order, $other->key)) {
                     return null;
                 }
             }
@@ -152,6 +158,31 @@ final readonly class ShipmentService
         $remaining = $this->remainingCashOnDelivery($order);
 
         return $remaining > 0 ? $remaining : null;
+    }
+
+    /**
+     * Whether the line ever had an outbound shipment, in any status (a cancelled or failed one
+     * included).
+     */
+    public function hasEverShipped(Order $order, string $lineKey): bool
+    {
+        return Shipment::query()
+            ->where('order_id', $order->getKey())
+            ->where('line_key', $lineKey)
+            ->where('is_return', false)
+            ->exists();
+    }
+
+    /**
+     * Whether the order has an active outbound shipment (one holding its line).
+     */
+    public function hasActiveOutboundShipment(Order $order): bool
+    {
+        return Shipment::query()
+            ->where('order_id', $order->getKey())
+            ->where('is_return', false)
+            ->whereNotNull('active_key')
+            ->exists();
     }
 
     /**
@@ -1344,6 +1375,30 @@ final readonly class ShipmentService
     }
 
     /**
+     * Cash on delivery, minor units, that parcels not delivered yet still carry although their
+     * line no longer collects on delivery (collectsOnDelivery()): the order was paid since, its
+     * payment method changed, or the order lost the line. The admin panel flags it, so the
+     * customer is not charged twice. Delivered parcels are left out: they collected already.
+     */
+    public function uncollectableCashOnDelivery(Order $order): int
+    {
+        $lines = [];
+
+        foreach ($this->lines->lines($order) as $line) {
+            $lines[$line->key] = $line;
+        }
+
+        return (int) $this->reservingShipments($order, null)
+            ->filter(function (Shipment $shipment) use ($order, $lines): bool {
+                $line = $lines[(string) $shipment->line_key] ?? null;
+
+                return $shipment->status !== ShipmentStatus::Delivered
+                    && (!$line instanceof OrderShipmentLine || !$this->collectsOnDelivery($order, $line));
+            })
+            ->sum('cod_amount');
+    }
+
+    /**
      * Whether a parcel counted towards reservedCashOnDelivery() collects in a currency other
      * than the order's: its amount cannot be added up against the order total.
      */
@@ -1409,7 +1464,10 @@ final readonly class ShipmentService
         return $locked instanceof Order ? $locked : throw ShipmentOperationFailed::unknownLine($lineKey);
     }
 
-    private static function money(int $minor, string $currency): string
+    /**
+     * An amount in minor units for the admin, European style: "1 234,50 PLN".
+     */
+    public static function money(int $minor, string $currency): string
     {
         return number_format($minor / 100, 2, ',', ' ').' '.$currency;
     }
@@ -1421,7 +1479,10 @@ final readonly class ShipmentService
         return $order instanceof Order ? $order : throw ShipmentOperationFailed::unknownLine((string) $shipment->line_key);
     }
 
-    private function currency(Order $order): string
+    /**
+     * The order's currency code, upper case; the shop default when the order has none.
+     */
+    public function currency(Order $order): string
     {
         $code = $order->currency_code ?? null;
 

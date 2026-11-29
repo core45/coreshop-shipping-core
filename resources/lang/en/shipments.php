@@ -20,6 +20,7 @@ return [
         'handler' => 'Carrier',
         'line' => 'Order line',
         'target_point' => 'Pickup point',
+        'cod_amount' => 'Cash on delivery',
         'is_return' => 'Return',
         'carrier_status' => 'Carrier status',
         'error' => 'Error',
@@ -38,6 +39,7 @@ return [
         'cod_amount' => 'Cash on delivery',
         'cod_amount_help' => 'Leave empty for a prepaid order.',
         'cod_amount_max' => 'Highest amount: :max.',
+        'cod_amount_collects_nothing' => 'Another parcel carries this order\'s cash on delivery (the whole-order parcel, if it is not created yet), so this parcel collects nothing and its goods ship unpaid unless that parcel is collected. Enter an amount to split the total.',
         'insurance_amount' => 'Insurance',
         'checked_no_existing_return' => 'I checked the :carrier panel and there is no return for this order',
         'existing_return_id' => 'Return id from the :carrier panel',
@@ -104,6 +106,11 @@ return [
     ],
     'notes' => [
         'return_expired' => 'The return expired unused on :date and was cancelled automatically.',
+    ],
+    'warnings' => [
+        'cod_collects_nothing' => 'Collects nothing on delivery: its goods ship unpaid unless another parcel of the order collects the total.',
+        'cod_under_collected' => 'The parcels of this order collect :collected on delivery and the order total is :total: :missing is not assigned to any parcel yet.',
+        'cod_not_collected' => 'Parcels of this order collect :amount on delivery, but the customer no longer pays on delivery (the order is paid or its payment method changed). Correct or cancel them in the carrier panel so the customer is not charged twice.',
     ],
     'history' => [
         'automatic' => 'set automatically from :carrier shipment :tracking',

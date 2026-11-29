@@ -20,6 +20,7 @@ return [
         'handler' => 'Corriere',
         'line' => 'Riga dell\'ordine',
         'target_point' => 'Punto di ritiro',
+        'cod_amount' => 'Contrassegno',
         'is_return' => 'Reso',
         'carrier_status' => 'Stato del corriere',
         'error' => 'Errore',
@@ -38,6 +39,7 @@ return [
         'cod_amount' => 'Contrassegno',
         'cod_amount_help' => 'Lasciare vuoto per un ordine già pagato.',
         'cod_amount_max' => 'Importo massimo: :max.',
+        'cod_amount_collects_nothing' => 'Un altro pacco porta il contrassegno di questo ordine (il pacco dell\'intero ordine, se non è ancora stato creato), quindi questo pacco non riscuote nulla e la sua merce viaggia non pagata finché l\'altro pacco non viene ritirato. Inserisci un importo per suddividere il totale.',
         'insurance_amount' => 'Assicurazione',
         'checked_no_existing_return' => 'Ho controllato il pannello di :carrier e non c\'è alcun reso per questo ordine',
         'existing_return_id' => 'Id del reso dal pannello di :carrier',
@@ -104,6 +106,11 @@ return [
     ],
     'notes' => [
         'return_expired' => 'Il reso è scaduto inutilizzato il :date ed è stato annullato automaticamente.',
+    ],
+    'warnings' => [
+        'cod_collects_nothing' => 'Non riscuote nulla alla consegna: la merce viaggia non pagata, a meno che un altro pacco dell\'ordine non riscuota il totale.',
+        'cod_under_collected' => 'I pacchi di questo ordine riscuotono :collected in contrassegno e il totale dell\'ordine è :total: :missing non è ancora assegnato a nessun pacco.',
+        'cod_not_collected' => 'Pacchi di questo ordine riscuotono :amount in contrassegno, ma il cliente non paga più alla consegna (l\'ordine è pagato o il metodo di pagamento è cambiato). Correggili o annullali nel pannello del corriere, così il cliente non paga due volte.',
     ],
     'history' => [
         'automatic' => 'impostato automaticamente dalla spedizione :carrier :tracking',

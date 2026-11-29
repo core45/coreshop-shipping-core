@@ -63,6 +63,7 @@ final class ShipmentsRelationManager extends RelationManager
             ->recordTitleAttribute('tracking_number')
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('order'))
             ->defaultSort('created_at', 'desc')
+            ->description(fn (): ?string => $this->cashOnDeliveryWarnings())
             ->columns([
                 // The note (a return that expired unused, a mail still pending) is neutral
                 // information, shown in grey under the status; the Error column is for failures.
@@ -87,6 +88,12 @@ final class ShipmentsRelationManager extends RelationManager
                     ->label(__('coreshop-shipping::shipments.columns.target_point'))
                     ->placeholder('-')
                     ->searchable(),
+                TextColumn::make('cod_amount')
+                    ->label(__('coreshop-shipping::shipments.columns.cod_amount'))
+                    ->state(fn (Shipment $record): ?string => $this->cashOnDeliveryState($record))
+                    ->placeholder('-')
+                    ->color(fn (Shipment $record): ?string => $this->collectsNothingWarning($record) !== null ? 'warning' : null)
+                    ->description(fn (Shipment $record): ?string => $this->collectsNothingWarning($record)),
                 IconColumn::make('is_return')
                     ->label(__('coreshop-shipping::shipments.columns.is_return'))
                     ->boolean(),
@@ -110,9 +117,11 @@ final class ShipmentsRelationManager extends RelationManager
                     ->placeholder('-')
                     ->wrap()
                     ->limit(200),
+                // Toggled off by default to keep the table within ten columns; the table still sorts by it.
                 TextColumn::make('created_at')
                     ->label(__('coreshop-shipping::shipments.columns.created_at'))
-                    ->dateTime(),
+                    ->dateTime()
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->headerActions([
                 $this->createShipmentAction(),
@@ -558,6 +567,18 @@ final class ShipmentsRelationManager extends RelationManager
     private function cashOnDeliveryHelp(mixed $lineKey): string
     {
         $help = __('coreshop-shipping::shipments.fields.cod_amount_help');
+        $order = $this->order();
+        $line = is_string($lineKey) && $lineKey !== '' ? $this->shipments()->line($order, $lineKey) : null;
+
+        // The whole remainder goes to the first collecting parcel (suggestedCashOnDelivery()),
+        // so a later one is proposed nothing: say that its goods then ship unpaid.
+        if ($line instanceof OrderShipmentLine
+            && $this->shipments()->collectsOnDelivery($order, $line)
+            && !$this->shipments()->hasCashOnDeliveryInOtherCurrency($order)
+            && $this->shipments()->suggestedCashOnDelivery($order, $line) === null) {
+            $help .= ' '.__('coreshop-shipping::shipments.fields.cod_amount_collects_nothing');
+        }
+
         $handler = $this->lineHandler($lineKey);
         $max = $handler instanceof ShippingHandler ? $this->shipments()->maxCashOnDelivery($this->order(), $handler) : null;
 
@@ -570,6 +591,87 @@ final class ShipmentsRelationManager extends RelationManager
         return $help.' '.__('coreshop-shipping::shipments.fields.cod_amount_max', [
             'max' => number_format($max / 100, 2, ',', ' ').' '.$currency,
         ]);
+    }
+
+    /**
+     * Neutral warnings about the order's cash on delivery, under the table heading; they block
+     * nothing. A parcel in another currency, parcels on their way that collect although the
+     * customer no longer pays on delivery, and, once a parcel exists, a pay-on-delivery order
+     * whose parcels collect less than its total.
+     */
+    private function cashOnDeliveryWarnings(): ?string
+    {
+        $order = $this->order();
+        $service = $this->shipments();
+        $currency = $service->currency($order);
+        $warnings = [];
+
+        if ($service->hasCashOnDeliveryInOtherCurrency($order)) {
+            $warnings[] = __('coreshop-shipping::shipments.errors.cod_currency_mismatch', ['currency' => $currency]);
+        }
+
+        $uncollectable = $service->uncollectableCashOnDelivery($order);
+
+        if ($uncollectable > 0) {
+            $warnings[] = __('coreshop-shipping::shipments.warnings.cod_not_collected', ['amount' => ShipmentService::money($uncollectable, $currency)]);
+        }
+
+        $paysOnDelivery = array_any($service->shippableLines($order), fn (OrderShipmentLine $line): bool => $service->collectsOnDelivery($order, $line));
+
+        if ($paysOnDelivery && $service->hasActiveOutboundShipment($order)) {
+            $collected = $service->reservedCashOnDelivery($order);
+            $total = $service->payableCashOnDelivery($order);
+
+            if ($collected < $total) {
+                $warnings[] = __('coreshop-shipping::shipments.warnings.cod_under_collected', [
+                    'collected' => ShipmentService::money($collected, $currency),
+                    'total' => ShipmentService::money($total, $currency),
+                    'missing' => ShipmentService::money($total - $collected, $currency),
+                ]);
+            }
+        }
+
+        return $warnings === [] ? null : implode(' ', $warnings);
+    }
+
+    /**
+     * The parcel's cash on delivery for the table; "0,00" for a parcel that collects nothing on
+     * a line the customer pays on delivery, so its warning shows; null (a dash) otherwise.
+     */
+    private function cashOnDeliveryState(Shipment $record): ?string
+    {
+        $amount = (int) ($record->cod_amount ?? 0);
+
+        if ($amount > 0) {
+            return ShipmentService::money($amount, (string) $record->currency);
+        }
+
+        return $this->collectsNothingWarning($record) !== null ? ShipmentService::money(0, (string) $record->currency) : null;
+    }
+
+    /**
+     * The warning on an outbound parcel that holds its line (Returned ones aside) and collects
+     * nothing although the customer pays its line on delivery: the order's cash on delivery
+     * goes whole to the first collecting parcel, so the goods of a later one ship unpaid unless
+     * that parcel is collected. Null for every other parcel.
+     */
+    private function collectsNothingWarning(Shipment $record): ?string
+    {
+        if ($record->is_return
+            || (int) ($record->cod_amount ?? 0) > 0
+            || !$record->status->isActive()
+            || $record->status === ShipmentStatus::Returned) {
+            return null;
+        }
+
+        $order = $this->order();
+        $line = $this->shipments()->line($order, (string) $record->line_key);
+
+        if (!$line instanceof OrderShipmentLine || !$this->shipments()->collectsOnDelivery($order, $line)) {
+            return null;
+        }
+
+        return __('coreshop-shipping::shipments.warnings.cod_collects_nothing');
     }
 
     /**

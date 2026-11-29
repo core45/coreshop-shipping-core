@@ -20,6 +20,7 @@ return [
         'handler' => 'Transportista',
         'line' => 'Línea del pedido',
         'target_point' => 'Punto de recogida',
+        'cod_amount' => 'Contra reembolso',
         'is_return' => 'Devolución',
         'carrier_status' => 'Estado del transportista',
         'error' => 'Error',
@@ -38,6 +39,7 @@ return [
         'cod_amount' => 'Contra reembolso',
         'cod_amount_help' => 'Déjelo vacío si el pedido está pagado por adelantado.',
         'cod_amount_max' => 'Importe máximo: :max.',
+        'cod_amount_collects_nothing' => 'Otro paquete lleva el contra reembolso de este pedido (el paquete del pedido completo, si aún no se ha creado), así que este paquete no cobra nada y su mercancía viaja sin pagar mientras no se cobre aquel. Introduce un importe para repartir el total.',
         'insurance_amount' => 'Seguro',
         'checked_no_existing_return' => 'He comprobado el panel de :carrier y no hay ninguna devolución para este pedido',
         'existing_return_id' => 'Id. de la devolución en el panel de :carrier',
@@ -104,6 +106,11 @@ return [
     ],
     'notes' => [
         'return_expired' => 'La devolución caducó sin usarse el :date y se canceló automáticamente.',
+    ],
+    'warnings' => [
+        'cod_collects_nothing' => 'No cobra nada a la entrega: la mercancía viaja sin pagar salvo que otro paquete del pedido cobre el total.',
+        'cod_under_collected' => 'Los paquetes de este pedido cobran :collected contra reembolso y el total del pedido es :total: :missing aún no está asignado a ningún paquete.',
+        'cod_not_collected' => 'Paquetes de este pedido cobran :amount contra reembolso, pero el cliente ya no paga a la entrega (el pedido está pagado o cambió su método de pago). Corrígelos o cancélalos en el panel del transportista para que el cliente no pague dos veces.',
     ],
     'history' => [
         'automatic' => 'establecido automáticamente por el envío de :carrier :tracking',

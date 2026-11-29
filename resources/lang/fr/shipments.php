@@ -20,6 +20,7 @@ return [
         'handler' => 'Transporteur',
         'line' => 'Ligne de commande',
         'target_point' => 'Point de retrait',
+        'cod_amount' => 'Contre-remboursement',
         'is_return' => 'Retour',
         'carrier_status' => 'Statut du transporteur',
         'error' => 'Erreur',
@@ -38,6 +39,7 @@ return [
         'cod_amount' => 'Contre-remboursement',
         'cod_amount_help' => 'Laisser vide pour une commande payée d\'avance.',
         'cod_amount_max' => 'Montant maximal : :max.',
+        'cod_amount_collects_nothing' => 'Un autre colis porte le contre-remboursement de cette commande (le colis de la commande entière, s\'il n\'est pas encore créé) : ce colis n\'encaisse donc rien et sa marchandise part impayée tant que l\'autre colis n\'est pas encaissé. Saisissez un montant pour répartir le total.',
         'insurance_amount' => 'Assurance',
         'checked_no_existing_return' => 'J\'ai vérifié l\'espace :carrier et il n\'y a aucun retour pour cette commande',
         'existing_return_id' => 'Identifiant du retour dans l\'espace :carrier',
@@ -104,6 +106,11 @@ return [
     ],
     'notes' => [
         'return_expired' => 'Le retour a expiré sans être utilisé le :date et a été annulé automatiquement.',
+    ],
+    'warnings' => [
+        'cod_collects_nothing' => 'N\'encaisse rien à la livraison : la marchandise part impayée, sauf si un autre colis de la commande encaisse le total.',
+        'cod_under_collected' => 'Les colis de cette commande encaissent :collected en contre-remboursement et le total de la commande est de :total : :missing n\'est encore attribué à aucun colis.',
+        'cod_not_collected' => 'Des colis de cette commande encaissent :amount en contre-remboursement, mais le client ne paie plus à la livraison (la commande est payée ou son moyen de paiement a changé). Corrigez-les ou annulez-les dans le panneau du transporteur pour que le client ne paie pas deux fois.',
     ],
     'history' => [
         'automatic' => 'défini automatiquement par l\'expédition :carrier :tracking',

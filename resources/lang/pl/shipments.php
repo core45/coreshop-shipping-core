@@ -20,6 +20,7 @@ return [
         'handler' => 'Przewoźnik',
         'line' => 'Pozycja zamówienia',
         'target_point' => 'Punkt odbioru',
+        'cod_amount' => 'Pobranie',
         'is_return' => 'Zwrot',
         'carrier_status' => 'Status przewoźnika',
         'error' => 'Błąd',
@@ -38,6 +39,7 @@ return [
         'cod_amount' => 'Pobranie',
         'cod_amount_help' => 'Zostaw puste dla zamówienia opłaconego z góry.',
         'cod_amount_max' => 'Maksymalna kwota: :max.',
+        'cod_amount_collects_nothing' => 'Pobranie za to zamówienie niesie inna paczka (paczka z całym zamówieniem, jeśli jeszcze jej nie utworzono), więc ta paczka nic nie pobiera, a jej towar jedzie nieopłacony, dopóki tamta paczka nie zostanie odebrana. Wpisz kwotę, aby podzielić należność.',
         'insurance_amount' => 'Ubezpieczenie',
         'checked_no_existing_return' => 'Sprawdziłem panel :carrier i nie ma w nim zwrotu dla tego zamówienia',
         'existing_return_id' => 'Identyfikator zwrotu z panelu :carrier',
@@ -104,6 +106,11 @@ return [
     ],
     'notes' => [
         'return_expired' => 'Zwrot wygasł niewykorzystany :date i został anulowany automatycznie.',
+    ],
+    'warnings' => [
+        'cod_collects_nothing' => 'Nic nie pobiera przy odbiorze: towar jedzie nieopłacony, chyba że inna paczka zamówienia pobierze całą należność.',
+        'cod_under_collected' => 'Paczki tego zamówienia pobierają :collected, a wartość zamówienia to :total: :missing nie jest jeszcze przypisane do żadnej paczki.',
+        'cod_not_collected' => 'Paczki tego zamówienia pobierają :amount przy odbiorze, ale klient nie płaci już przy odbiorze (zamówienie jest opłacone albo zmieniono metodę płatności). Popraw lub anuluj je w panelu przewoźnika, aby klient nie zapłacił dwa razy.',
     ],
     'history' => [
         'automatic' => 'ustawiono automatycznie z przesyłki :carrier :tracking',
