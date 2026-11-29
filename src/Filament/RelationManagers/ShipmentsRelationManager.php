@@ -6,6 +6,7 @@ namespace Core45\Shipping\Filament\RelationManagers;
 
 use App\Models\Order;
 use Carbon\CarbonImmutable;
+use Core45\Shipping\Contracts\Capabilities\AdoptsExistingShipments;
 use Core45\Shipping\Contracts\Capabilities\CancelsShipments;
 use Core45\Shipping\Contracts\Capabilities\CreatesReturns;
 use Core45\Shipping\Contracts\Capabilities\CreatesShipments;
@@ -114,6 +115,8 @@ final class ShipmentsRelationManager extends RelationManager
                 $this->downloadLabelAction(),
                 $this->refreshStatusAction(),
                 $this->retryAction(),
+                $this->adoptExistingAction(),
+                $this->ignoreExistingAction(),
                 $this->cancelAction(),
                 $this->createReturnAction(),
             ]);
@@ -293,6 +296,64 @@ final class ShipmentsRelationManager extends RelationManager
 
                 Notification::make()->title(__($shipment->is_return ? 'coreshop-shipping::shipments.notifications.return_created' : 'coreshop-shipping::shipments.notifications.created'))->success()->send();
             });
+    }
+
+    /**
+     * A Failed row whose carrier refused a shipment it already had for the reference
+     * (ShipmentService::conflictingExternalId()): make that shipment the row's parcel.
+     */
+    private function adoptExistingAction(): Action
+    {
+        return Action::make('adoptExistingShipment')
+            ->label(fn (Shipment $record): string => __('coreshop-shipping::shipments.actions.adopt_existing', ['carrier' => self::carrierName($record), 'id' => (string) $this->shipments()->conflictingExternalId($record)]))
+            ->icon(Heroicon::OutlinedLink)
+            ->color('warning')
+            ->requiresConfirmation()
+            ->modalDescription(fn (Shipment $record): string => __('coreshop-shipping::shipments.actions.adopt_existing_description', ['carrier' => self::carrierName($record), 'id' => (string) $this->shipments()->conflictingExternalId($record)]))
+            ->visible(fn (Shipment $record): bool => !$this->isReadOnly()
+                && $record->shippingHandler() instanceof AdoptsExistingShipments
+                && $this->shipments()->conflictingExternalId($record) !== null)
+            ->authorize(fn (Shipment $record): bool => auth()->user()?->can('update', $record) ?? false)
+            ->action(function (Shipment $record): void {
+                $externalId = (string) $this->shipments()->conflictingExternalId($record);
+
+                $this->runShipmentOperation(
+                    fn () => $this->shipments()->adoptExisting($record),
+                    __('coreshop-shipping::shipments.notifications.adopted', ['id' => $externalId]),
+                );
+            });
+    }
+
+    /**
+     * The same row: the found shipment is not its parcel, so the reference lookup must skip it.
+     */
+    private function ignoreExistingAction(): Action
+    {
+        return Action::make('ignoreExistingShipment')
+            ->label(fn (Shipment $record): string => __('coreshop-shipping::shipments.actions.ignore_existing', ['id' => (string) $this->shipments()->conflictingExternalId($record)]))
+            ->icon(Heroicon::OutlinedNoSymbol)
+            ->color('gray')
+            ->requiresConfirmation()
+            ->modalDescription(fn (Shipment $record): string => __('coreshop-shipping::shipments.actions.ignore_existing_description', ['carrier' => self::carrierName($record), 'id' => (string) $this->shipments()->conflictingExternalId($record)]))
+            ->visible(fn (Shipment $record): bool => !$this->isReadOnly()
+                && $record->shippingHandler() instanceof AdoptsExistingShipments
+                && $this->shipments()->conflictingExternalId($record) !== null)
+            ->authorize(fn (Shipment $record): bool => auth()->user()?->can('update', $record) ?? false)
+            ->action(function (Shipment $record): void {
+                $externalId = (string) $this->shipments()->conflictingExternalId($record);
+
+                $this->runShipmentOperation(
+                    fn () => $this->shipments()->ignoreExisting($record),
+                    __('coreshop-shipping::shipments.notifications.ignored', ['id' => $externalId]),
+                );
+            });
+    }
+
+    private static function carrierName(Shipment $shipment): string
+    {
+        $handler = $shipment->shippingHandler();
+
+        return $handler instanceof AdoptsExistingShipments ? $handler->carrierName() : $shipment->handler;
     }
 
     private function cancelAction(): Action

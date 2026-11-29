@@ -48,6 +48,10 @@ return [
         'create_return' => 'Crear devolución',
         'retry' => 'Reintentar',
         'print_labels' => 'Imprimir etiquetas',
+        'adopt_existing' => 'Adoptar el envío :id de :carrier',
+        'adopt_existing_description' => ':carrier ya tiene el envío :id para este pedido, pero con otros datos (ver el error). Adóptalo solo si es el paquete correcto: este envío toma su punto de recogida, su tamaño y sus importes, y no se crea ningún paquete nuevo.',
+        'ignore_existing' => 'Ignorar el envío :id',
+        'ignore_existing_description' => 'El envío :id sigue registrado en :carrier: cancélalo en el panel de :carrier. Reintentar creará entonces un paquete nuevo y nunca volverá a tomar :id.',
     ],
     'notifications' => [
         'created' => 'Envío creado',
@@ -56,6 +60,8 @@ return [
         'cancelled' => 'Envío cancelado',
         'return_created' => 'Devolución creada',
         'failed' => 'La operación ha fallado',
+        'adopted' => 'Envío :id adoptado',
+        'ignored' => 'Envío :id ignorado. Cancélalo en el panel del transportista y luego usa Reintentar.',
     ],
     'errors' => [
         'already_exists' => 'Esta línea del pedido ya tiene un envío activo.',
@@ -67,6 +73,8 @@ return [
             'cancel' => 'El envío ya no se puede cancelar.',
             'retry' => 'Solo se puede reintentar un envío fallido.',
             'return' => 'No se puede crear una devolución para este envío.',
+            'adopt' => 'Este envío ya no tiene un envío del transportista que adoptar.',
+            'ignore' => 'Este envío ya no tiene un envío del transportista que ignorar.',
         ],
         'refused' => 'El transportista rechazó la cancelación.',
         'unexpected' => 'No se pudo contactar con el transportista. Inténtelo más tarde; los detalles están en el registro.',

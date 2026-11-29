@@ -19,9 +19,25 @@ use RuntimeException;
  */
 final class ShipmentOperationFailed extends RuntimeException
 {
-    public function __construct(string $message = '', public readonly bool $transient = false)
-    {
+    /**
+     * @param  string|null  $conflictingExternalId  see conflict()
+     */
+    public function __construct(
+        string $message = '',
+        public readonly bool $transient = false,
+        public readonly ?string $conflictingExternalId = null,
+    ) {
         parent::__construct($message);
+    }
+
+    /**
+     * The carrier already has a shipment for this row's reference, with other data, so it
+     * created nothing. ShipmentService keeps $externalId on the Failed row, where the admin
+     * may adopt or ignore it (AdoptsExistingShipments).
+     */
+    public static function conflict(string $message, string $externalId): self
+    {
+        return new self(mb_substr(trim($message), 0, 1000), conflictingExternalId: $externalId);
     }
 
     /**

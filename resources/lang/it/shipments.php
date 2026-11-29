@@ -48,6 +48,10 @@ return [
         'create_return' => 'Crea reso',
         'retry' => 'Riprova',
         'print_labels' => 'Stampa etichette',
+        'adopt_existing' => 'Adotta la spedizione :carrier :id',
+        'adopt_existing_description' => ':carrier ha già la spedizione :id per questo ordine, ma con dati diversi (vedi l\'errore). Adottala solo se è il pacco giusto: questa spedizione ne prende il punto di ritiro, la dimensione e gli importi, e non viene creato nessun nuovo pacco.',
+        'ignore_existing' => 'Ignora la spedizione :id',
+        'ignore_existing_description' => 'La spedizione :id resta registrata presso :carrier: annullala nel pannello di :carrier. Riprova creerà quindi un nuovo pacco e non riprenderà mai più :id.',
     ],
     'notifications' => [
         'created' => 'Spedizione creata',
@@ -56,6 +60,8 @@ return [
         'cancelled' => 'Spedizione annullata',
         'return_created' => 'Reso creato',
         'failed' => 'L\'operazione non è riuscita',
+        'adopted' => 'Spedizione :id adottata',
+        'ignored' => 'Spedizione :id ignorata. Annullala nel pannello del corriere, poi usa Riprova.',
     ],
     'errors' => [
         'already_exists' => 'Questa riga dell\'ordine ha già una spedizione attiva.',
@@ -67,6 +73,8 @@ return [
             'cancel' => 'La spedizione non può più essere annullata.',
             'retry' => 'Si può riprovare solo una spedizione non riuscita.',
             'return' => 'Non è possibile creare un reso per questa spedizione.',
+            'adopt' => 'Per questa spedizione non c\'è più una spedizione del corriere da adottare.',
+            'ignore' => 'Per questa spedizione non c\'è più una spedizione del corriere da ignorare.',
         ],
         'refused' => 'Il corriere ha rifiutato l\'annullamento.',
         'unexpected' => 'Impossibile contattare il corriere. Riprovare più tardi; i dettagli sono nel log.',

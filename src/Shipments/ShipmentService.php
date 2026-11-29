@@ -8,6 +8,7 @@ use App\Models\Currency;
 use App\Models\Order;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Core45\Shipping\Contracts\Capabilities\AdoptsExistingShipments;
 use Core45\Shipping\Contracts\Capabilities\CancelsShipments;
 use Core45\Shipping\Contracts\Capabilities\CreatesReturns;
 use Core45\Shipping\Contracts\Capabilities\CreatesShipments;
@@ -26,6 +27,7 @@ use Core45\Shipping\Shipments\Data\OrderShipmentLine;
 use Core45\Shipping\Shipments\Data\ShipmentLabel;
 use Core45\Shipping\Shipments\Data\ShipmentOptions;
 use Core45\Shipping\Shipments\Data\ShipmentRequest;
+use Core45\Shipping\Shipments\Data\ShipmentResult;
 use Core45\Shipping\Shipments\Data\TrackingEvent;
 use Core45\Shipping\Shipments\Data\TrackingResult;
 use Core45\Shipping\ShippingHandlerRegistry;
@@ -56,6 +58,13 @@ final readonly class ShipmentService
      * Carrier packages must never adopt one of them again (InPost's reference lookup reads it).
      */
     public const string PREVIOUS_EXTERNAL_IDS = 'previous_external_ids';
+
+    /**
+     * meta key of a Failed row: the carrier id of a shipment the carrier already had for its
+     * reference, refused because its data differs (ShipmentOperationFailed::conflict()). Read by
+     * the Adopt and Ignore actions; cleared by any later attempt.
+     */
+    public const string CONFLICTING_EXTERNAL_ID = 'conflicting_external_id';
 
     /** meta key of a return: when the carrier's return expires (ISO 8601), from ReturnResult::$expiresAt. */
     public const string RETURN_EXPIRES_AT = 'return_expires_at';
@@ -235,7 +244,9 @@ final readonly class ShipmentService
                 // The claim: a fresh updated_at (even when nothing else changes, as on a row
                 // stuck without an error) makes the row not retryable for STUCK_AFTER_MINUTES,
                 // so a second click that waited on this lock stops at the check above.
-                $current->forceFill(['status' => ShipmentStatus::Created, 'error' => null, 'updated_at' => now()])->save();
+                $meta = $current->meta ?? [];
+                unset($meta[self::CONFLICTING_EXTERNAL_ID]);
+                $current->forceFill(['status' => ShipmentStatus::Created, 'error' => null, 'meta' => $meta, 'updated_at' => now()])->save();
                 $shipment->setRawAttributes($current->getAttributes(), true);
             });
         } catch (UniqueConstraintViolationException) {
@@ -414,6 +425,130 @@ final readonly class ShipmentService
         });
 
         return $this->registerReturn($return, $original, $handler);
+    }
+
+    /**
+     * The carrier shipment a Failed row refused as not its parcel (see CONFLICTING_EXTERNAL_ID),
+     * while the row is still Failed; null otherwise.
+     */
+    public function conflictingExternalId(Shipment $shipment): ?string
+    {
+        $id = $shipment->meta[self::CONFLICTING_EXTERNAL_ID] ?? null;
+
+        return $shipment->status === ShipmentStatus::Failed && !$shipment->is_return && is_string($id) && $id !== '' ? $id : null;
+    }
+
+    /**
+     * Makes the carrier shipment a Failed row refused (conflictingExternalId()) the row's own
+     * parcel, after the admin checked it is the right one: the carrier re-reads it
+     * (AdoptsExistingShipments), then the row is claimed like retry() does (order and row
+     * locks, the line must still be free) and takes over what the carrier has, its pickup
+     * point, size and amounts included. Nothing is created at the carrier. ShipmentCreated
+     * fires, so tracking starts as for a new parcel.
+     *
+     * @throws ShipmentOperationFailed when there is nothing to adopt, the carrier refuses it,
+     *                                 or another shipment took the line meanwhile
+     */
+    public function adoptExisting(Shipment $shipment): Shipment
+    {
+        $externalId = $this->conflictingExternalId($shipment) ?? throw ShipmentOperationFailed::notInState('adopt');
+        $handler = $this->handlerWith($shipment->handler, AdoptsExistingShipments::class);
+        $result = $this->carrierCall(static fn (): ShipmentResult => $handler->adoptExistingShipment($shipment, $externalId));
+
+        if ($result->externalId !== $externalId) {
+            throw ShipmentOperationFailed::notInState('adopt');
+        }
+
+        $order = $this->orderOf($shipment);
+
+        try {
+            $updated = DB::transaction(function () use ($shipment, $order, $externalId, $result): Shipment {
+                Order::query()->whereKey($order->getKey())->lockForUpdate()->first();
+                $locked = Shipment::query()->whereKey($shipment->getKey())->lockForUpdate()->firstOrFail();
+
+                if ($this->conflictingExternalId($locked) !== $externalId) {
+                    throw ShipmentOperationFailed::notInState('adopt');
+                }
+
+                if ($this->hasActiveShipment($order, (string) $locked->line_key)) {
+                    throw ShipmentOperationFailed::alreadyExists();
+                }
+
+                $meta = $locked->meta ?? [];
+                unset($meta[self::CONFLICTING_EXTERNAL_ID]);
+
+                if ($result->raw !== []) {
+                    $meta['carrier_response'] = $result->raw;
+                }
+
+                $locked->forceFill([
+                    'status' => ShipmentStatus::Created,
+                    'external_id' => $externalId,
+                    'tracking_number' => $result->trackingNumber,
+                    'carrier_status' => null,
+                    'error' => null,
+                    'target_point_code' => $result->targetPointCode ?? $locked->target_point_code,
+                    'parcel' => $result->parcelTemplate !== null ? ['template' => $result->parcelTemplate] : $locked->parcel,
+                    'cod_amount' => $result->codAmount,
+                    'insurance_amount' => $result->insuranceAmount,
+                    'meta' => $meta,
+                    'updated_at' => now(),
+                ])->save();
+
+                ShipmentCreated::dispatch($locked);
+
+                $this->applyEvents($locked, [
+                    new TrackingEvent($result->carrierStatus ?? $result->status->value, CarbonImmutable::now(), $result->status, ['source' => 'adopt']),
+                ], local: true);
+
+                return $locked;
+            });
+        } catch (UniqueConstraintViolationException) {
+            $shipment->refresh();
+
+            throw ShipmentOperationFailed::alreadyExists();
+        } catch (ShipmentOperationFailed $exception) {
+            $shipment->refresh();
+
+            throw $exception;
+        }
+
+        $shipment->setRawAttributes($updated->getAttributes(), true);
+
+        return $updated;
+    }
+
+    /**
+     * Records that the carrier shipment a Failed row refused (conflictingExternalId()) is not
+     * the row's parcel: it joins meta[PREVIOUS_EXTERNAL_IDS], which the carrier's reference
+     * lookup skips, so Retry creates a new parcel. The carrier shipment itself stays registered:
+     * the admin cancels it in the carrier's panel.
+     *
+     * @throws ShipmentOperationFailed when there is nothing to ignore
+     */
+    public function ignoreExisting(Shipment $shipment): Shipment
+    {
+        try {
+            $updated = DB::transaction(function () use ($shipment): Shipment {
+                $locked = Shipment::query()->whereKey($shipment->getKey())->lockForUpdate()->firstOrFail();
+                $externalId = $this->conflictingExternalId($locked) ?? throw ShipmentOperationFailed::notInState('ignore');
+                $meta = $locked->meta ?? [];
+                $previous = is_array($meta[self::PREVIOUS_EXTERNAL_IDS] ?? null) ? $meta[self::PREVIOUS_EXTERNAL_IDS] : [];
+                $meta[self::PREVIOUS_EXTERNAL_IDS] = array_values(array_unique([...$previous, $externalId]));
+                unset($meta[self::CONFLICTING_EXTERNAL_ID]);
+                $locked->forceFill(['meta' => $meta])->save();
+
+                return $locked;
+            });
+        } catch (ShipmentOperationFailed $exception) {
+            $shipment->refresh();
+
+            throw $exception;
+        }
+
+        $shipment->setRawAttributes($updated->getAttributes(), true);
+
+        return $updated;
     }
 
     /**
@@ -637,7 +772,7 @@ final readonly class ShipmentService
         try {
             $result = $handler->createShipment($request);
         } catch (ShipmentOperationFailed $exception) {
-            return $this->markFailed($shipment, $exception->getMessage());
+            return $this->markFailed($shipment, $exception->getMessage(), conflictingExternalId: $exception->conflictingExternalId);
         } catch (Throwable $exception) {
             // A timeout may come after the carrier accepted the parcel: the row keeps its line
             // (still Created, active) so nothing can register a second parcel; Retry resends it.
@@ -651,6 +786,8 @@ final readonly class ShipmentService
             // Re-read under a lock: a webhook may have updated the row during the carrier call.
             $locked = Shipment::query()->whereKey($shipment->getKey())->lockForUpdate()->firstOrFail();
             $meta = $locked->meta ?? [];
+
+            unset($meta[self::CONFLICTING_EXTERNAL_ID]);
 
             if ($result->raw !== []) {
                 $meta['carrier_response'] = $result->raw;
@@ -685,10 +822,13 @@ final readonly class ShipmentService
      *
      * $expectedExternalId: the carrier id the rejection is about; a row that points at another
      * parcel by now (a Retry) is left as it is. Null skips the check.
+     *
+     * $conflictingExternalId: a carrier shipment refused as not this row's parcel, kept in
+     * meta[CONFLICTING_EXTERNAL_ID] for Adopt and Ignore; null clears an earlier one.
      */
-    public function markFailed(Shipment $shipment, string $message, ?string $expectedExternalId = null): Shipment
+    public function markFailed(Shipment $shipment, string $message, ?string $expectedExternalId = null, ?string $conflictingExternalId = null): Shipment
     {
-        $updated = DB::transaction(static function () use ($shipment, $message, $expectedExternalId): Shipment {
+        $updated = DB::transaction(static function () use ($shipment, $message, $expectedExternalId, $conflictingExternalId): Shipment {
             $locked = Shipment::query()->whereKey($shipment->getKey())->lockForUpdate()->firstOrFail();
             $from = $locked->status;
 
@@ -696,7 +836,14 @@ final readonly class ShipmentService
                 return $locked;
             }
 
-            $locked->forceFill(['status' => ShipmentStatus::Failed, 'error' => mb_substr($message, 0, self::MAX_ERROR_LENGTH)])->save();
+            $meta = $locked->meta ?? [];
+            unset($meta[self::CONFLICTING_EXTERNAL_ID]);
+
+            if ($conflictingExternalId !== null && $conflictingExternalId !== '') {
+                $meta[self::CONFLICTING_EXTERNAL_ID] = $conflictingExternalId;
+            }
+
+            $locked->forceFill(['status' => ShipmentStatus::Failed, 'error' => mb_substr($message, 0, self::MAX_ERROR_LENGTH), 'meta' => $meta])->save();
 
             if ($from !== ShipmentStatus::Failed) {
                 ShipmentStatusChanged::dispatch($locked, $from, ShipmentStatus::Failed);

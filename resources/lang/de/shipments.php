@@ -48,6 +48,10 @@ return [
         'create_return' => 'Retoure anlegen',
         'retry' => 'Erneut versuchen',
         'print_labels' => 'Etiketten drucken',
+        'adopt_existing' => ':carrier-Sendung :id übernehmen',
+        'adopt_existing_description' => ':carrier hat für diese Bestellung bereits die Sendung :id, aber mit anderen Daten (siehe Fehler). Übernehmen Sie sie nur, wenn es das richtige Paket ist: Diese Sendung übernimmt ihren Abholpunkt, ihre Paketgröße und ihre Beträge, und es wird kein neues Paket angelegt.',
+        'ignore_existing' => 'Sendung :id ignorieren',
+        'ignore_existing_description' => 'Die Sendung :id bleibt bei :carrier registriert: Stornieren Sie sie im :carrier-Portal. „Erneut versuchen“ legt dann ein neues Paket an und übernimmt :id nie wieder.',
     ],
     'notifications' => [
         'created' => 'Sendung angelegt',
@@ -56,6 +60,8 @@ return [
         'cancelled' => 'Sendung storniert',
         'return_created' => 'Retoure angelegt',
         'failed' => 'Der Vorgang ist fehlgeschlagen',
+        'adopted' => 'Sendung :id übernommen',
+        'ignored' => 'Sendung :id ignoriert. Stornieren Sie sie im Portal des Versanddienstleisters und verwenden Sie dann „Erneut versuchen“.',
     ],
     'errors' => [
         'already_exists' => 'Diese Bestellposition hat bereits eine aktive Sendung.',
@@ -67,6 +73,8 @@ return [
             'cancel' => 'Die Sendung kann nicht mehr storniert werden.',
             'retry' => 'Nur eine fehlgeschlagene Sendung kann erneut versucht werden.',
             'return' => 'Für diese Sendung kann keine Retoure angelegt werden.',
+            'adopt' => 'Für diese Sendung gibt es keine Sendung des Versanddienstleisters mehr, die übernommen werden kann.',
+            'ignore' => 'Für diese Sendung gibt es keine Sendung des Versanddienstleisters mehr, die ignoriert werden kann.',
         ],
         'refused' => 'Der Versanddienst hat die Stornierung abgelehnt.',
         'unexpected' => 'Der Versanddienst ist nicht erreichbar. Bitte später erneut versuchen; Details stehen im Log.',

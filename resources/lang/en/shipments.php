@@ -48,6 +48,10 @@ return [
         'create_return' => 'Create return',
         'retry' => 'Retry',
         'print_labels' => 'Print labels',
+        'adopt_existing' => 'Adopt :carrier shipment :id',
+        'adopt_existing_description' => ':carrier already has shipment :id for this order, with different data (see the error). Adopt it only if it is the right parcel: this shipment takes over its pickup point, parcel size and amounts, and no new parcel is created.',
+        'ignore_existing' => 'Ignore shipment :id',
+        'ignore_existing_description' => 'Shipment :id stays registered at :carrier: cancel it in the :carrier panel. Retry then creates a new parcel and never picks :id up again.',
     ],
     'notifications' => [
         'created' => 'Shipment created',
@@ -56,6 +60,8 @@ return [
         'cancelled' => 'Shipment cancelled',
         'return_created' => 'Return created',
         'failed' => 'The operation failed',
+        'adopted' => 'Shipment :id adopted',
+        'ignored' => 'Shipment :id ignored. Cancel it in the carrier panel, then use Retry.',
     ],
     'errors' => [
         'already_exists' => 'This order line already has an active shipment.',
@@ -67,6 +73,8 @@ return [
             'cancel' => 'The shipment can no longer be cancelled.',
             'retry' => 'Only a failed shipment can be retried.',
             'return' => 'A return cannot be created for this shipment.',
+            'adopt' => 'There is no carrier shipment to adopt for this shipment any more.',
+            'ignore' => 'There is no carrier shipment to ignore for this shipment any more.',
         ],
         'refused' => 'The carrier refused the cancellation.',
         'unexpected' => 'The carrier could not be reached. Try again later; the details are in the log.',

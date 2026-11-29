@@ -48,6 +48,10 @@ return [
         'create_return' => 'Créer un retour',
         'retry' => 'Réessayer',
         'print_labels' => 'Imprimer les étiquettes',
+        'adopt_existing' => 'Reprendre l\'envoi :carrier :id',
+        'adopt_existing_description' => ':carrier a déjà l\'envoi :id pour cette commande, mais avec d\'autres données (voir l\'erreur). Reprenez-le seulement s\'il s\'agit du bon colis : cet envoi reprend son point de retrait, sa taille et ses montants, et aucun nouveau colis n\'est créé.',
+        'ignore_existing' => 'Ignorer l\'envoi :id',
+        'ignore_existing_description' => 'L\'envoi :id reste enregistré chez :carrier : annulez-le dans l\'espace :carrier. Réessayer créera alors un nouveau colis et ne reprendra plus jamais :id.',
     ],
     'notifications' => [
         'created' => 'Expédition créée',
@@ -56,6 +60,8 @@ return [
         'cancelled' => 'Expédition annulée',
         'return_created' => 'Retour créé',
         'failed' => 'L\'opération a échoué',
+        'adopted' => 'Envoi :id repris',
+        'ignored' => 'Envoi :id ignoré. Annulez-le dans l\'espace du transporteur, puis utilisez Réessayer.',
     ],
     'errors' => [
         'already_exists' => 'Cette ligne de commande a déjà une expédition active.',
@@ -67,6 +73,8 @@ return [
             'cancel' => 'L\'expédition ne peut plus être annulée.',
             'retry' => 'Seule une expédition échouée peut être réessayée.',
             'return' => 'Impossible de créer un retour pour cette expédition.',
+            'adopt' => 'Cet envoi n\'a plus d\'envoi du transporteur à reprendre.',
+            'ignore' => 'Cet envoi n\'a plus d\'envoi du transporteur à ignorer.',
         ],
         'refused' => 'Le transporteur a refusé l\'annulation.',
         'unexpected' => 'Le transporteur est injoignable. Réessayez plus tard ; les détails sont dans le journal.',

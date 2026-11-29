@@ -48,6 +48,10 @@ return [
         'create_return' => 'Utwórz zwrot',
         'retry' => 'Ponów',
         'print_labels' => 'Drukuj etykiety',
+        'adopt_existing' => 'Przejmij przesyłkę :carrier :id',
+        'adopt_existing_description' => ':carrier ma już przesyłkę :id dla tego zamówienia, ale z innymi danymi (zobacz błąd). Przejmij ją tylko wtedy, gdy to właściwa paczka: ta przesyłka przejmie jej punkt odbioru, gabaryt i kwoty, a nowa paczka nie zostanie utworzona.',
+        'ignore_existing' => 'Pomiń przesyłkę :id',
+        'ignore_existing_description' => 'Przesyłka :id pozostaje zarejestrowana w :carrier: anuluj ją w panelu :carrier. „Ponów” utworzy wtedy nową paczkę i nigdy więcej nie przejmie :id.',
     ],
     'notifications' => [
         'created' => 'Przesyłka utworzona',
@@ -56,6 +60,8 @@ return [
         'cancelled' => 'Przesyłka anulowana',
         'return_created' => 'Zwrot utworzony',
         'failed' => 'Operacja nie powiodła się',
+        'adopted' => 'Przejęto przesyłkę :id',
+        'ignored' => 'Pominięto przesyłkę :id. Anuluj ją w panelu przewoźnika, a potem użyj „Ponów”.',
     ],
     'errors' => [
         'already_exists' => 'Ta pozycja zamówienia ma już aktywną przesyłkę.',
@@ -67,6 +73,8 @@ return [
             'cancel' => 'Tej przesyłki nie można już anulować.',
             'retry' => 'Ponowić można tylko przesyłkę z błędem.',
             'return' => 'Dla tej przesyłki nie można utworzyć zwrotu.',
+            'adopt' => 'Dla tej przesyłki nie ma już przesyłki przewoźnika do przejęcia.',
+            'ignore' => 'Dla tej przesyłki nie ma już przesyłki przewoźnika do pominięcia.',
         ],
         'refused' => 'Przewoźnik odmówił anulowania.',
         'unexpected' => 'Nie udało się połączyć z przewoźnikiem. Spróbuj później; szczegóły są w logu.',
