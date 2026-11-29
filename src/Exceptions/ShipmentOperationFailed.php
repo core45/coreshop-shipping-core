@@ -101,6 +101,14 @@ final class ShipmentOperationFailed extends RuntimeException
         return new self(__('coreshop-shipping::shipments.errors.return_outcome_unknown', ['minutes' => ShipmentService::STUCK_AFTER_MINUTES]));
     }
 
+    /**
+     * The carrier id entered for a return already belongs to another return row.
+     */
+    public static function returnIdTaken(string $externalId): self
+    {
+        return new self(__('coreshop-shipping::shipments.errors.return_id_taken', ['id' => mb_substr($externalId, 0, 100)]));
+    }
+
     public static function returnExists(): self
     {
         return new self(__('coreshop-shipping::shipments.errors.return_exists'));

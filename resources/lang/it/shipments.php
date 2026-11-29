@@ -39,6 +39,8 @@ return [
         'cod_amount_help' => 'Lasciare vuoto per un ordine già pagato.',
         'cod_amount_max' => 'Importo massimo: :max.',
         'insurance_amount' => 'Assicurazione',
+        'checked_no_existing_return' => 'Ho controllato il pannello di :carrier e non c\'è alcun reso per questo ordine',
+        'existing_return_id' => 'Id del reso dal pannello di :carrier',
     ],
     'actions' => [
         'create' => 'Crea spedizione',
@@ -52,6 +54,10 @@ return [
         'adopt_existing_description' => ':carrier ha già la spedizione :id per questo ordine, ma con dati diversi (vedi l\'errore). Adottala solo se è il pacco giusto: questa spedizione ne prende il punto di ritiro, la dimensione e gli importi, e non viene creato nessun nuovo pacco.',
         'ignore_existing' => 'Ignora la spedizione :id',
         'ignore_existing_description' => 'La spedizione :id resta registrata presso :carrier: annullala nel pannello di :carrier. Riprova creerà quindi un nuovo pacco e non riprenderà mai più :id.',
+        'retry_return_description' => ':warning Prima di riprovare, cercare questo reso nel pannello di :carrier: :hint Se c\'è, chiudere questa finestra e usare «Inserisci id di un reso esistente». «Riprova» registra un nuovo reso.',
+        'retry_return_description_generic' => ':warning Prima di riprovare, controllare nel pannello di :carrier se esiste già un reso per questo ordine. «Riprova» registra un nuovo reso.',
+        'adopt_existing_return' => 'Inserisci id di un reso esistente',
+        'adopt_existing_return_description' => 'Per un reso trovato nel pannello di :carrier: :hint Codice, numero di tracciamento e scadenza vengono letti da :carrier e il cliente riceve un\'e-mail. Non viene registrato nulla di nuovo.',
     ],
     'notifications' => [
         'created' => 'Spedizione creata',
@@ -62,6 +68,7 @@ return [
         'failed' => 'L\'operazione non è riuscita',
         'adopted' => 'Spedizione :id adottata',
         'ignored' => 'Spedizione :id ignorata. Annullala nel pannello del corriere, poi usa Riprova.',
+        'return_adopted' => 'Reso :id collegato a questo ordine',
     ],
     'errors' => [
         'already_exists' => 'Questa riga dell\'ordine ha già una spedizione attiva.',
@@ -75,6 +82,7 @@ return [
             'return' => 'Non è possibile creare un reso per questa spedizione.',
             'adopt' => 'Per questa spedizione non c\'è più una spedizione del corriere da adottare.',
             'ignore' => 'Per questa spedizione non c\'è più una spedizione del corriere da ignorare.',
+            'adopt_return' => 'Questo reso non attende più un id del corriere.',
         ],
         'refused' => 'Il corriere ha rifiutato l\'annullamento.',
         'unexpected' => 'Impossibile contattare il corriere. Riprovare più tardi; i dettagli sono nel log.',
@@ -88,6 +96,11 @@ return [
         'outcome_unknown' => 'Il corriere non ha risposto, quindi il pacco potrebbe essere già registrato. Controllare il pannello del corriere; «Riprova» è disponibile :minutes minuti dopo questo errore e invia lo stesso riferimento di spedizione.',
         'return_exists' => 'Questa spedizione ha già un reso aperto.',
         'return_outcome_unknown' => 'Il corriere non ha risposto, quindi il reso potrebbe essere già registrato. Controllare il pannello del corriere; «Riprova» è disponibile :minutes minuti dopo questo errore e registra di nuovo il reso, il che può lasciare presso il corriere un secondo codice di reso inutilizzato.',
+        'return_id_taken' => 'Il reso :id appartiene già a un altro reso di questo negozio.',
+        'reconcile_unconfirmed' => 'Confermare di aver controllato il pannello del corriere prima di riprovare.',
+    ],
+    'notes' => [
+        'return_expired' => 'Il reso è scaduto inutilizzato il :date ed è stato annullato automaticamente.',
     ],
     'history' => [
         'automatic' => 'impostato automaticamente dalla spedizione :carrier :tracking',

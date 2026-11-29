@@ -39,6 +39,8 @@ return [
         'cod_amount_help' => 'Bei einer vorausbezahlten Bestellung leer lassen.',
         'cod_amount_max' => 'Höchstbetrag: :max.',
         'insurance_amount' => 'Versicherung',
+        'checked_no_existing_return' => 'Ich habe das :carrier-Portal geprüft, dort gibt es keine Retoure für diese Bestellung',
+        'existing_return_id' => 'Retouren-ID aus dem :carrier-Portal',
     ],
     'actions' => [
         'create' => 'Sendung anlegen',
@@ -52,6 +54,10 @@ return [
         'adopt_existing_description' => ':carrier hat für diese Bestellung bereits die Sendung :id, aber mit anderen Daten (siehe Fehler). Übernehmen Sie sie nur, wenn es das richtige Paket ist: Diese Sendung übernimmt ihren Abholpunkt, ihre Paketgröße und ihre Beträge, und es wird kein neues Paket angelegt.',
         'ignore_existing' => 'Sendung :id ignorieren',
         'ignore_existing_description' => 'Die Sendung :id bleibt bei :carrier registriert: Stornieren Sie sie im :carrier-Portal. „Erneut versuchen“ legt dann ein neues Paket an und übernimmt :id nie wieder.',
+        'retry_return_description' => ':warning Suchen Sie diese Retoure vor dem erneuten Versuch im :carrier-Portal: :hint Ist sie dort, schließen Sie dieses Fenster und verwenden Sie stattdessen „Vorhandene Retouren-ID eingeben“. „Erneut versuchen“ legt eine neue Retoure an.',
+        'retry_return_description_generic' => ':warning Prüfen Sie vor dem erneuten Versuch im :carrier-Portal, ob es schon eine Retoure für diese Bestellung gibt. „Erneut versuchen“ legt eine neue Retoure an.',
+        'adopt_existing_return' => 'Vorhandene Retouren-ID eingeben',
+        'adopt_existing_return_description' => 'Für eine Retoure, die Sie im :carrier-Portal gefunden haben: :hint Code, Sendungsnummer und Ablaufdatum werden von :carrier gelesen, und der Kunde erhält eine E-Mail. Es wird nichts Neues angelegt.',
     ],
     'notifications' => [
         'created' => 'Sendung angelegt',
@@ -62,6 +68,7 @@ return [
         'failed' => 'Der Vorgang ist fehlgeschlagen',
         'adopted' => 'Sendung :id übernommen',
         'ignored' => 'Sendung :id ignoriert. Stornieren Sie sie im Portal des Versanddienstleisters und verwenden Sie dann „Erneut versuchen“.',
+        'return_adopted' => 'Retoure :id mit dieser Bestellung verknüpft',
     ],
     'errors' => [
         'already_exists' => 'Diese Bestellposition hat bereits eine aktive Sendung.',
@@ -75,6 +82,7 @@ return [
             'return' => 'Für diese Sendung kann keine Retoure angelegt werden.',
             'adopt' => 'Für diese Sendung gibt es keine Sendung des Versanddienstleisters mehr, die übernommen werden kann.',
             'ignore' => 'Für diese Sendung gibt es keine Sendung des Versanddienstleisters mehr, die ignoriert werden kann.',
+            'adopt_return' => 'Diese Retoure wartet nicht mehr auf eine ID des Versanddienstes.',
         ],
         'refused' => 'Der Versanddienst hat die Stornierung abgelehnt.',
         'unexpected' => 'Der Versanddienst ist nicht erreichbar. Bitte später erneut versuchen; Details stehen im Log.',
@@ -88,6 +96,11 @@ return [
         'outcome_unknown' => 'Der Versanddienst hat nicht geantwortet, das Paket ist also möglicherweise schon angelegt. Prüfen Sie das Portal des Versanddienstes; „Erneut versuchen“ ist :minutes Minuten nach diesem Fehler möglich und sendet dieselbe Sendungsreferenz.',
         'return_exists' => 'Für diese Sendung gibt es bereits eine offene Retoure.',
         'return_outcome_unknown' => 'Der Versanddienst hat nicht geantwortet, die Retoure ist also möglicherweise schon angelegt. Prüfen Sie das Portal des Versanddienstes; „Erneut versuchen“ ist :minutes Minuten nach diesem Fehler möglich und legt die Retoure erneut an, wodurch beim Versanddienst ein zweiter, ungenutzter Retourencode entstehen kann.',
+        'return_id_taken' => 'Die Retoure :id gehört bereits zu einer anderen Retoure dieses Shops.',
+        'reconcile_unconfirmed' => 'Bestätigen Sie vor dem erneuten Versuch, dass Sie das Portal des Versanddienstes geprüft haben.',
+    ],
+    'notes' => [
+        'return_expired' => 'Die Retoure ist am :date ungenutzt abgelaufen und wurde automatisch storniert.',
     ],
     'history' => [
         'automatic' => 'automatisch gesetzt durch :carrier-Sendung :tracking',

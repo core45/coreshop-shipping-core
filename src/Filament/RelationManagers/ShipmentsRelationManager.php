@@ -11,6 +11,7 @@ use Core45\Shipping\Contracts\Capabilities\CancelsShipments;
 use Core45\Shipping\Contracts\Capabilities\CreatesReturns;
 use Core45\Shipping\Contracts\Capabilities\CreatesShipments;
 use Core45\Shipping\Contracts\Capabilities\ProvidesLabels;
+use Core45\Shipping\Contracts\Capabilities\ReconcilesReturns;
 use Core45\Shipping\Contracts\Capabilities\TracksShipments;
 use Core45\Shipping\Contracts\ShippingHandler;
 use Core45\Shipping\Enums\ShipmentStatus;
@@ -22,6 +23,7 @@ use Core45\Shipping\Shipments\Data\ShipmentOptions;
 use Core45\Shipping\Shipments\ShipmentService;
 use Core45\Shipping\ShippingHandlerRegistry;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -115,6 +117,7 @@ final class ShipmentsRelationManager extends RelationManager
                 $this->downloadLabelAction(),
                 $this->refreshStatusAction(),
                 $this->retryAction(),
+                $this->adoptExistingReturnAction(),
                 $this->adoptExistingAction(),
                 $this->ignoreExistingAction(),
                 $this->cancelAction(),
@@ -274,7 +277,22 @@ final class ShipmentsRelationManager extends RelationManager
                 && $this->shipments()->isRetryable($record)
                 && ($record->is_return ? $record->shippingHandler() instanceof CreatesReturns : $record->shippingHandler() instanceof CreatesShipments))
             ->authorize(fn (Shipment $record): bool => auth()->user()?->can('update', $record) ?? false)
-            ->action(function (Shipment $record): void {
+            // A return may already exist at the carrier after a lost answer, and a carrier
+            // without a lookup by reference cannot tell: the admin checks its panel first.
+            ->requiresConfirmation(fn (Shipment $record): bool => $record->is_return)
+            ->modalDescription(fn (Shipment $record): ?string => $record->is_return ? $this->retryReturnDescription($record) : null)
+            ->schema(fn (Shipment $record): array => $record->is_return ? [
+                Checkbox::make('checked_no_existing_return')
+                    ->label(__('coreshop-shipping::shipments.fields.checked_no_existing_return', ['carrier' => self::returnCarrierName($record)]))
+                    ->accepted(),
+            ] : [])
+            ->action(function (Shipment $record, array $data): void {
+                if ($record->is_return && ($data['checked_no_existing_return'] ?? false) !== true) {
+                    $this->notifyFailure(__('coreshop-shipping::shipments.errors.reconcile_unconfirmed'));
+
+                    return;
+                }
+
                 try {
                     $shipment = $this->shipments()->retry($record);
                 } catch (ShipmentOperationFailed $exception) {
@@ -296,6 +314,67 @@ final class ShipmentsRelationManager extends RelationManager
 
                 Notification::make()->title(__($shipment->is_return ? 'coreshop-shipping::shipments.notifications.return_created' : 'coreshop-shipping::shipments.notifications.created'))->success()->send();
             });
+    }
+
+    /**
+     * A return of unknown outcome that the admin found in the carrier panel: its id is entered
+     * and read from the carrier (ReconcilesReturns), instead of registering a second one.
+     */
+    private function adoptExistingReturnAction(): Action
+    {
+        return Action::make('adoptExistingReturn')
+            ->label(__('coreshop-shipping::shipments.actions.adopt_existing_return'))
+            ->icon(Heroicon::OutlinedLink)
+            ->color('gray')
+            ->modalDescription(fn (Shipment $record): string => __('coreshop-shipping::shipments.actions.adopt_existing_return_description', [
+                'carrier' => self::returnCarrierName($record),
+                'hint' => $this->reconciliationHint($record),
+            ]))
+            ->schema(fn (Shipment $record): array => [
+                TextInput::make('existing_return_id')
+                    ->label(__('coreshop-shipping::shipments.fields.existing_return_id', ['carrier' => self::returnCarrierName($record)]))
+                    ->required()
+                    ->maxLength(100)
+                    ->regex('/^[A-Za-z0-9-]+$/'),
+            ])
+            ->visible(fn (Shipment $record): bool => !$this->isReadOnly() && $this->shipments()->canAdoptExistingReturn($record))
+            ->authorize(fn (Shipment $record): bool => auth()->user()?->can('update', $record) ?? false)
+            ->action(function (Shipment $record, array $data): void {
+                $externalId = trim((string) ($data['existing_return_id'] ?? ''));
+
+                $this->runShipmentOperation(
+                    fn () => $this->shipments()->adoptExistingReturn($record, $externalId),
+                    __('coreshop-shipping::shipments.notifications.return_adopted', ['id' => $externalId]),
+                );
+            });
+    }
+
+    private function retryReturnDescription(Shipment $return): string
+    {
+        $parameters = [
+            'warning' => ShipmentOperationFailed::returnOutcomeUnknown()->getMessage(),
+            'carrier' => self::returnCarrierName($return),
+        ];
+
+        if (!$return->shippingHandler() instanceof ReconcilesReturns) {
+            return __('coreshop-shipping::shipments.actions.retry_return_description_generic', $parameters);
+        }
+
+        return __('coreshop-shipping::shipments.actions.retry_return_description', [...$parameters, 'hint' => $this->reconciliationHint($return)]);
+    }
+
+    private function reconciliationHint(Shipment $return): string
+    {
+        $handler = $return->shippingHandler();
+
+        return $handler instanceof ReconcilesReturns ? $handler->returnReconciliationHint($return) : '';
+    }
+
+    private static function returnCarrierName(Shipment $shipment): string
+    {
+        $handler = $shipment->shippingHandler();
+
+        return $handler instanceof ReconcilesReturns ? $handler->carrierName() : self::carrierName($shipment);
     }
 
     /**

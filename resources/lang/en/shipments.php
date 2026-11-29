@@ -39,6 +39,8 @@ return [
         'cod_amount_help' => 'Leave empty for a prepaid order.',
         'cod_amount_max' => 'Highest amount: :max.',
         'insurance_amount' => 'Insurance',
+        'checked_no_existing_return' => 'I checked the :carrier panel and there is no return for this order',
+        'existing_return_id' => 'Return id from the :carrier panel',
     ],
     'actions' => [
         'create' => 'Create shipment',
@@ -52,6 +54,10 @@ return [
         'adopt_existing_description' => ':carrier already has shipment :id for this order, with different data (see the error). Adopt it only if it is the right parcel: this shipment takes over its pickup point, parcel size and amounts, and no new parcel is created.',
         'ignore_existing' => 'Ignore shipment :id',
         'ignore_existing_description' => 'Shipment :id stays registered at :carrier: cancel it in the :carrier panel. Retry then creates a new parcel and never picks :id up again.',
+        'retry_return_description' => ':warning Before you retry, look in the :carrier panel for this return: :hint If it is there, close this window and use "Enter existing return id" instead. Retry registers a new return.',
+        'retry_return_description_generic' => ':warning Before you retry, check the :carrier panel for a return of this order. Retry registers a new return.',
+        'adopt_existing_return' => 'Enter existing return id',
+        'adopt_existing_return_description' => 'For a return you found in the :carrier panel: :hint Its code, tracking number and expiry are read from :carrier and the customer is mailed. Nothing new is registered.',
     ],
     'notifications' => [
         'created' => 'Shipment created',
@@ -62,6 +68,7 @@ return [
         'failed' => 'The operation failed',
         'adopted' => 'Shipment :id adopted',
         'ignored' => 'Shipment :id ignored. Cancel it in the carrier panel, then use Retry.',
+        'return_adopted' => 'Return :id linked to this order',
     ],
     'errors' => [
         'already_exists' => 'This order line already has an active shipment.',
@@ -75,6 +82,7 @@ return [
             'return' => 'A return cannot be created for this shipment.',
             'adopt' => 'There is no carrier shipment to adopt for this shipment any more.',
             'ignore' => 'There is no carrier shipment to ignore for this shipment any more.',
+            'adopt_return' => 'This return is not waiting for a carrier id any more.',
         ],
         'refused' => 'The carrier refused the cancellation.',
         'unexpected' => 'The carrier could not be reached. Try again later; the details are in the log.',
@@ -88,6 +96,11 @@ return [
         'outcome_unknown' => 'The carrier did not answer, so the parcel may already be registered. Check the carrier panel; Retry opens :minutes minutes after this error and sends the same shipment reference again.',
         'return_exists' => 'This shipment already has an open return.',
         'return_outcome_unknown' => 'The carrier did not answer, so the return may already be registered. Check the carrier panel; Retry opens :minutes minutes after this error and registers the return again, which can leave a second, unused return code at the carrier.',
+        'return_id_taken' => 'Return :id already belongs to another return of this shop.',
+        'reconcile_unconfirmed' => 'Confirm that you checked the carrier panel before you retry.',
+    ],
+    'notes' => [
+        'return_expired' => 'The return expired unused on :date and was cancelled automatically.',
     ],
     'history' => [
         'automatic' => 'set automatically from :carrier shipment :tracking',

@@ -39,6 +39,8 @@ return [
         'cod_amount_help' => 'Zostaw puste dla zamówienia opłaconego z góry.',
         'cod_amount_max' => 'Maksymalna kwota: :max.',
         'insurance_amount' => 'Ubezpieczenie',
+        'checked_no_existing_return' => 'Sprawdziłem panel :carrier i nie ma w nim zwrotu dla tego zamówienia',
+        'existing_return_id' => 'Identyfikator zwrotu z panelu :carrier',
     ],
     'actions' => [
         'create' => 'Utwórz przesyłkę',
@@ -52,6 +54,10 @@ return [
         'adopt_existing_description' => ':carrier ma już przesyłkę :id dla tego zamówienia, ale z innymi danymi (zobacz błąd). Przejmij ją tylko wtedy, gdy to właściwa paczka: ta przesyłka przejmie jej punkt odbioru, gabaryt i kwoty, a nowa paczka nie zostanie utworzona.',
         'ignore_existing' => 'Pomiń przesyłkę :id',
         'ignore_existing_description' => 'Przesyłka :id pozostaje zarejestrowana w :carrier: anuluj ją w panelu :carrier. „Ponów” utworzy wtedy nową paczkę i nigdy więcej nie przejmie :id.',
+        'retry_return_description' => ':warning Zanim ponowisz, poszukaj tego zwrotu w panelu :carrier: :hint Jeśli tam jest, zamknij to okno i użyj „Wpisz identyfikator istniejącego zwrotu”. „Ponów” rejestruje nowy zwrot.',
+        'retry_return_description_generic' => ':warning Zanim ponowisz, sprawdź w panelu :carrier, czy zwrot tego zamówienia już istnieje. „Ponów” rejestruje nowy zwrot.',
+        'adopt_existing_return' => 'Wpisz identyfikator istniejącego zwrotu',
+        'adopt_existing_return_description' => 'Dla zwrotu znalezionego w panelu :carrier: :hint Kod, numer przesyłki i termin ważności zostaną pobrane z :carrier, a klient dostanie e-mail. Nic nowego nie zostanie zarejestrowane.',
     ],
     'notifications' => [
         'created' => 'Przesyłka utworzona',
@@ -62,6 +68,7 @@ return [
         'failed' => 'Operacja nie powiodła się',
         'adopted' => 'Przejęto przesyłkę :id',
         'ignored' => 'Pominięto przesyłkę :id. Anuluj ją w panelu przewoźnika, a potem użyj „Ponów”.',
+        'return_adopted' => 'Zwrot :id przypisano do tego zamówienia',
     ],
     'errors' => [
         'already_exists' => 'Ta pozycja zamówienia ma już aktywną przesyłkę.',
@@ -75,6 +82,7 @@ return [
             'return' => 'Dla tej przesyłki nie można utworzyć zwrotu.',
             'adopt' => 'Dla tej przesyłki nie ma już przesyłki przewoźnika do przejęcia.',
             'ignore' => 'Dla tej przesyłki nie ma już przesyłki przewoźnika do pominięcia.',
+            'adopt_return' => 'Ten zwrot nie czeka już na identyfikator przewoźnika.',
         ],
         'refused' => 'Przewoźnik odmówił anulowania.',
         'unexpected' => 'Nie udało się połączyć z przewoźnikiem. Spróbuj później; szczegóły są w logu.',
@@ -88,6 +96,11 @@ return [
         'outcome_unknown' => 'Przewoźnik nie odpowiedział, więc paczka mogła już zostać zarejestrowana. Sprawdź panel przewoźnika; „Ponów” będzie dostępne :minutes minut po tym błędzie i wyśle ten sam numer referencyjny przesyłki.',
         'return_exists' => 'Ta przesyłka ma już otwarty zwrot.',
         'return_outcome_unknown' => 'Przewoźnik nie odpowiedział, więc zwrot mógł już zostać zarejestrowany. Sprawdź panel przewoźnika; „Ponów” będzie dostępne :minutes minut po tym błędzie i zarejestruje zwrot ponownie, co może zostawić u przewoźnika drugi, nieużywany kod zwrotu.',
+        'return_id_taken' => 'Zwrot :id należy już do innego zwrotu w tym sklepie.',
+        'reconcile_unconfirmed' => 'Przed ponowieniem potwierdź, że sprawdziłeś panel przewoźnika.',
+    ],
+    'notes' => [
+        'return_expired' => 'Zwrot wygasł niewykorzystany :date i został anulowany automatycznie.',
     ],
     'history' => [
         'automatic' => 'ustawiono automatycznie z przesyłki :carrier :tracking',

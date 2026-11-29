@@ -39,6 +39,8 @@ return [
         'cod_amount_help' => 'Déjelo vacío si el pedido está pagado por adelantado.',
         'cod_amount_max' => 'Importe máximo: :max.',
         'insurance_amount' => 'Seguro',
+        'checked_no_existing_return' => 'He comprobado el panel de :carrier y no hay ninguna devolución para este pedido',
+        'existing_return_id' => 'Id. de la devolución en el panel de :carrier',
     ],
     'actions' => [
         'create' => 'Crear envío',
@@ -52,6 +54,10 @@ return [
         'adopt_existing_description' => ':carrier ya tiene el envío :id para este pedido, pero con otros datos (ver el error). Adóptalo solo si es el paquete correcto: este envío toma su punto de recogida, su tamaño y sus importes, y no se crea ningún paquete nuevo.',
         'ignore_existing' => 'Ignorar el envío :id',
         'ignore_existing_description' => 'El envío :id sigue registrado en :carrier: cancélalo en el panel de :carrier. Reintentar creará entonces un paquete nuevo y nunca volverá a tomar :id.',
+        'retry_return_description' => ':warning Antes de reintentar, busque esta devolución en el panel de :carrier: :hint Si está ahí, cierre esta ventana y use «Introducir id. de devolución existente». «Reintentar» registra una devolución nueva.',
+        'retry_return_description_generic' => ':warning Antes de reintentar, compruebe en el panel de :carrier si ya existe una devolución de este pedido. «Reintentar» registra una devolución nueva.',
+        'adopt_existing_return' => 'Introducir id. de devolución existente',
+        'adopt_existing_return_description' => 'Para una devolución que encontró en el panel de :carrier: :hint Su código, número de seguimiento y caducidad se leen de :carrier y se envía un correo al cliente. No se registra nada nuevo.',
     ],
     'notifications' => [
         'created' => 'Envío creado',
@@ -62,6 +68,7 @@ return [
         'failed' => 'La operación ha fallado',
         'adopted' => 'Envío :id adoptado',
         'ignored' => 'Envío :id ignorado. Cancélalo en el panel del transportista y luego usa Reintentar.',
+        'return_adopted' => 'Devolución :id vinculada a este pedido',
     ],
     'errors' => [
         'already_exists' => 'Esta línea del pedido ya tiene un envío activo.',
@@ -75,6 +82,7 @@ return [
             'return' => 'No se puede crear una devolución para este envío.',
             'adopt' => 'Este envío ya no tiene un envío del transportista que adoptar.',
             'ignore' => 'Este envío ya no tiene un envío del transportista que ignorar.',
+            'adopt_return' => 'Esta devolución ya no espera un id. del transportista.',
         ],
         'refused' => 'El transportista rechazó la cancelación.',
         'unexpected' => 'No se pudo contactar con el transportista. Inténtelo más tarde; los detalles están en el registro.',
@@ -88,6 +96,11 @@ return [
         'outcome_unknown' => 'El transportista no respondió, así que el paquete puede estar ya registrado. Compruebe el panel del transportista; «Reintentar» estará disponible :minutes minutos después de este error y envía la misma referencia de envío.',
         'return_exists' => 'Este envío ya tiene una devolución abierta.',
         'return_outcome_unknown' => 'El transportista no respondió, así que la devolución puede estar ya registrada. Compruebe el panel del transportista; «Reintentar» estará disponible :minutes minutos después de este error y registra la devolución de nuevo, lo que puede dejar un segundo código de devolución sin usar en el transportista.',
+        'return_id_taken' => 'La devolución :id ya pertenece a otra devolución de esta tienda.',
+        'reconcile_unconfirmed' => 'Confirme que comprobó el panel del transportista antes de reintentar.',
+    ],
+    'notes' => [
+        'return_expired' => 'La devolución caducó sin usarse el :date y se canceló automáticamente.',
     ],
     'history' => [
         'automatic' => 'establecido automáticamente por el envío de :carrier :tracking',

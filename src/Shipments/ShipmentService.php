@@ -14,6 +14,7 @@ use Core45\Shipping\Contracts\Capabilities\CreatesReturns;
 use Core45\Shipping\Contracts\Capabilities\CreatesShipments;
 use Core45\Shipping\Contracts\Capabilities\ProvidesBulkLabels;
 use Core45\Shipping\Contracts\Capabilities\ProvidesLabels;
+use Core45\Shipping\Contracts\Capabilities\ReconcilesReturns;
 use Core45\Shipping\Contracts\Capabilities\TracksShipments;
 use Core45\Shipping\Contracts\ResolvesOrderShipmentLines;
 use Core45\Shipping\Contracts\ShippingHandler;
@@ -24,6 +25,7 @@ use Core45\Shipping\Exceptions\ShipmentOperationFailed;
 use Core45\Shipping\Models\Shipment;
 use Core45\Shipping\Models\ShipmentEvent;
 use Core45\Shipping\Shipments\Data\OrderShipmentLine;
+use Core45\Shipping\Shipments\Data\ReturnResult;
 use Core45\Shipping\Shipments\Data\ShipmentLabel;
 use Core45\Shipping\Shipments\Data\ShipmentOptions;
 use Core45\Shipping\Shipments\Data\ShipmentRequest;
@@ -31,6 +33,7 @@ use Core45\Shipping\Shipments\Data\ShipmentResult;
 use Core45\Shipping\Shipments\Data\TrackingEvent;
 use Core45\Shipping\Shipments\Data\TrackingResult;
 use Core45\Shipping\ShippingHandlerRegistry;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -270,8 +273,10 @@ final readonly class ShipmentService
      * carrier call is idempotent per shipment row (see CreatesShipments), so a retry of an
      * unknown outcome does not register a second parcel.
      *
-     * A return follows the same rule for an unknown outcome only; a carrier without a lookup
-     * (InPost Returns) may then register a second, unused return.
+     * A return follows the same rule for an unknown outcome only. A carrier that cannot look a
+     * return up by reference (InPost Returns can look one up by id only) may then register a
+     * second, unused return, so the admin first checks the carrier panel and, when the return
+     * is there, enters its id instead (adoptExistingReturn()).
      */
     public function isRetryable(Shipment $shipment): bool
     {
@@ -288,7 +293,9 @@ final readonly class ShipmentService
     }
 
     /**
-     * Whether an open (not cancelled, not failed) return already exists for this shipment.
+     * Whether an open return already exists for this shipment: not cancelled, not failed, and
+     * not a registered return that expired before the customer used it
+     * (isExpiredUnusedReturn()), which the daily shipping:expire-returns sweep cancels anyway.
      */
     public function hasOpenReturn(Shipment $original): bool
     {
@@ -297,7 +304,50 @@ final readonly class ShipmentService
             ->where('is_return', true)
             ->whereNotIn('status', [ShipmentStatus::Cancelled->value, ShipmentStatus::Failed->value])
             ->where('meta->return_of', $original->id)
-            ->exists();
+            ->get()
+            ->contains(fn (Shipment $return): bool => !$this->isExpiredUnusedReturn($return));
+    }
+
+    /**
+     * A return the carrier registered (it has an external id) whose expiry
+     * (meta[RETURN_EXPIRES_AT]) has passed while it is still Created, i.e. the customer never
+     * dropped it off. Compared in PHP: the stored offset depends on the carrier's answer.
+     * A return of unknown outcome (no external id) or without a known expiry never expires here.
+     */
+    public function isExpiredUnusedReturn(Shipment $return): bool
+    {
+        if (!$return->is_return || $return->status !== ShipmentStatus::Created || $return->external_id === null) {
+            return false;
+        }
+
+        $expiresAt = self::returnExpiry($return);
+
+        return $expiresAt instanceof CarbonImmutable && $expiresAt->isPast();
+    }
+
+    /**
+     * Cancels every return that expired unused (isExpiredUnusedReturn()), each under a row lock
+     * and re-checked there: a local Cancelled event (payload source 'expired') and a note in the
+     * row's error column. Returns how many were cancelled.
+     */
+    public function expireUnusedReturns(): int
+    {
+        $expired = 0;
+
+        Shipment::query()
+            ->where('is_return', true)
+            ->where('status', ShipmentStatus::Created->value)
+            ->whereNotNull('external_id')
+            ->whereNotNull('meta->'.self::RETURN_EXPIRES_AT)
+            ->chunkById(100, function (Collection $chunk) use (&$expired): void {
+                foreach ($chunk as $return) {
+                    if ($this->isExpiredUnusedReturn($return) && $this->expireReturn($return)) {
+                        $expired++;
+                    }
+                }
+            });
+
+        return $expired;
     }
 
     /**
@@ -425,6 +475,74 @@ final readonly class ShipmentService
         });
 
         return $this->registerReturn($return, $original, $handler);
+    }
+
+    /**
+     * Whether the admin may enter the carrier's id of a return that a lost answer left without
+     * one (adoptExistingReturn()): a Created return row with no external id whose create call
+     * has ended (the "outcome unknown" error is set, or Retry is open).
+     */
+    public function canAdoptExistingReturn(Shipment $return): bool
+    {
+        return $return->is_return
+            && $return->status === ShipmentStatus::Created
+            && $return->external_id === null
+            && ($return->error !== null || $this->isRetryable($return))
+            && $this->registry->get($return->handler) instanceof ReconcilesReturns;
+    }
+
+    /**
+     * Makes the return the admin found in the carrier panel this row's return, instead of a
+     * Retry that would register a second one: the carrier reads it by id (ReconcilesReturns,
+     * nothing is created), then the row is claimed under a lock, re-checked and stored like a
+     * new return (code, tracking number, expiry; ShipmentCreated mails the customer).
+     *
+     * @throws ShipmentOperationFailed when the row no longer waits for an id, the id is used by
+     *                                 another return, or the carrier does not confirm it
+     */
+    public function adoptExistingReturn(Shipment $return, string $externalId): Shipment
+    {
+        $externalId = trim($externalId);
+
+        if ($externalId === '' || !$this->canAdoptExistingReturn($return)) {
+            throw ShipmentOperationFailed::notInState('adopt_return');
+        }
+
+        $handler = $this->handlerWith($return->handler, ReconcilesReturns::class);
+        $result = $this->carrierCall(static fn (): ReturnResult => $handler->adoptExistingReturn($return, $externalId));
+
+        if ($result->externalId !== $externalId) {
+            throw ShipmentOperationFailed::notInState('adopt_return');
+        }
+
+        try {
+            DB::transaction(function () use ($return, $externalId): void {
+                $locked = Shipment::query()->whereKey($return->getKey())->lockForUpdate()->firstOrFail();
+
+                if (!$locked->is_return || $locked->status !== ShipmentStatus::Created || $locked->external_id !== null) {
+                    throw ShipmentOperationFailed::notInState('adopt_return');
+                }
+
+                $taken = Shipment::query()
+                    ->where('handler', $locked->handler)
+                    ->where('is_return', true)
+                    ->where('external_id', $externalId)
+                    ->whereKeyNot($locked->getKey())
+                    ->exists();
+
+                if ($taken) {
+                    throw ShipmentOperationFailed::returnIdTaken($externalId);
+                }
+
+                $locked->forceFill(['updated_at' => now()])->save();
+            });
+        } catch (ShipmentOperationFailed $exception) {
+            $return->refresh();
+
+            throw $exception;
+        }
+
+        return $this->storeReturn($return, $result, 'adopt');
     }
 
     /**
@@ -691,7 +809,9 @@ final readonly class ShipmentService
                     throw ShipmentOperationFailed::notInState('retry');
                 }
 
-                $current->forceFill(['error' => null, 'updated_at' => now()])->save();
+                // The "outcome unknown" warning stays until the carrier answers: success clears
+                // it, another unknown outcome writes it again, a refusal replaces it.
+                $current->forceFill(['updated_at' => now()])->save();
                 $return->setRawAttributes($current->getAttributes(), true);
             });
         } catch (ShipmentOperationFailed $exception) {
@@ -726,7 +846,16 @@ final readonly class ShipmentService
             throw $unknown;
         }
 
-        $updated = DB::transaction(function () use ($return, $result): Shipment {
+        return $this->storeReturn($return, $result, 'return');
+    }
+
+    /**
+     * Stores what the carrier has for a return row and starts it like a new return:
+     * ShipmentCreated (the customer mail) and a local event with payload source $source.
+     */
+    private function storeReturn(Shipment $return, ReturnResult $result, string $source): Shipment
+    {
+        $updated = DB::transaction(function () use ($return, $result, $source): Shipment {
             $locked = Shipment::query()->whereKey($return->getKey())->lockForUpdate()->firstOrFail();
 
             $locked->forceFill([
@@ -743,7 +872,7 @@ final readonly class ShipmentService
             ])->save();
 
             ShipmentCreated::dispatch($locked);
-            $this->applyEvents($locked, [new TrackingEvent($result->status->value, CarbonImmutable::now(), $result->status, ['source' => 'return'])], local: true);
+            $this->applyEvents($locked, [new TrackingEvent($result->status->value, CarbonImmutable::now(), $result->status, ['source' => $source])], local: true);
 
             return $locked;
         });
@@ -751,6 +880,57 @@ final readonly class ShipmentService
         $return->setRawAttributes($updated->getAttributes(), true);
 
         return $updated;
+    }
+
+    /**
+     * Cancels one return that expired unused, re-checked under its row lock.
+     */
+    private function expireReturn(Shipment $return): bool
+    {
+        $updated = DB::transaction(function () use ($return): ?Shipment {
+            $locked = Shipment::query()->whereKey($return->getKey())->lockForUpdate()->first();
+
+            if (!$locked instanceof Shipment || !$this->isExpiredUnusedReturn($locked)) {
+                return null;
+            }
+
+            $expiresAt = self::returnExpiry($locked) ?? CarbonImmutable::now();
+            $locked->error = __('coreshop-shipping::shipments.notes.return_expired', [
+                'date' => $expiresAt->setTimezone(date_default_timezone_get())->format('d.m.Y H:i'),
+            ]);
+
+            $this->applyEvents($locked, [new TrackingEvent(
+                ShipmentStatus::Cancelled->value,
+                CarbonImmutable::now(),
+                ShipmentStatus::Cancelled,
+                ['source' => 'expired', self::RETURN_EXPIRES_AT => $expiresAt->toIso8601String()],
+            )], local: true);
+
+            return $locked;
+        });
+
+        if (!$updated instanceof Shipment) {
+            return false;
+        }
+
+        $return->setRawAttributes($updated->getAttributes(), true);
+
+        return true;
+    }
+
+    private static function returnExpiry(Shipment $return): ?CarbonImmutable
+    {
+        $value = $return->meta[self::RETURN_EXPIRES_AT] ?? null;
+
+        if (!is_string($value) || trim($value) === '') {
+            return null;
+        }
+
+        try {
+            return CarbonImmutable::parse($value);
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     private function register(Shipment $shipment, Order $order, OrderShipmentLine $line, CreatesShipments&ShippingHandler $handler, ShipmentOptions $options): Shipment

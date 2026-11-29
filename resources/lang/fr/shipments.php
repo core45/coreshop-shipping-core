@@ -39,6 +39,8 @@ return [
         'cod_amount_help' => 'Laisser vide pour une commande payée d\'avance.',
         'cod_amount_max' => 'Montant maximal : :max.',
         'insurance_amount' => 'Assurance',
+        'checked_no_existing_return' => 'J\'ai vérifié l\'espace :carrier et il n\'y a aucun retour pour cette commande',
+        'existing_return_id' => 'Identifiant du retour dans l\'espace :carrier',
     ],
     'actions' => [
         'create' => 'Créer l\'expédition',
@@ -52,6 +54,10 @@ return [
         'adopt_existing_description' => ':carrier a déjà l\'envoi :id pour cette commande, mais avec d\'autres données (voir l\'erreur). Reprenez-le seulement s\'il s\'agit du bon colis : cet envoi reprend son point de retrait, sa taille et ses montants, et aucun nouveau colis n\'est créé.',
         'ignore_existing' => 'Ignorer l\'envoi :id',
         'ignore_existing_description' => 'L\'envoi :id reste enregistré chez :carrier : annulez-le dans l\'espace :carrier. Réessayer créera alors un nouveau colis et ne reprendra plus jamais :id.',
+        'retry_return_description' => ':warning Avant de réessayer, cherchez ce retour dans l\'espace :carrier : :hint S\'il y figure, fermez cette fenêtre et utilisez « Saisir l\'identifiant d\'un retour existant ». « Réessayer » enregistre un nouveau retour.',
+        'retry_return_description_generic' => ':warning Avant de réessayer, vérifiez dans l\'espace :carrier si un retour existe déjà pour cette commande. « Réessayer » enregistre un nouveau retour.',
+        'adopt_existing_return' => 'Saisir l\'identifiant d\'un retour existant',
+        'adopt_existing_return_description' => 'Pour un retour trouvé dans l\'espace :carrier : :hint Son code, son numéro de suivi et sa date d\'expiration sont lus chez :carrier et le client reçoit un e-mail. Rien de nouveau n\'est enregistré.',
     ],
     'notifications' => [
         'created' => 'Expédition créée',
@@ -62,6 +68,7 @@ return [
         'failed' => 'L\'opération a échoué',
         'adopted' => 'Envoi :id repris',
         'ignored' => 'Envoi :id ignoré. Annulez-le dans l\'espace du transporteur, puis utilisez Réessayer.',
+        'return_adopted' => 'Retour :id rattaché à cette commande',
     ],
     'errors' => [
         'already_exists' => 'Cette ligne de commande a déjà une expédition active.',
@@ -75,6 +82,7 @@ return [
             'return' => 'Impossible de créer un retour pour cette expédition.',
             'adopt' => 'Cet envoi n\'a plus d\'envoi du transporteur à reprendre.',
             'ignore' => 'Cet envoi n\'a plus d\'envoi du transporteur à ignorer.',
+            'adopt_return' => 'Ce retour n\'attend plus d\'identifiant du transporteur.',
         ],
         'refused' => 'Le transporteur a refusé l\'annulation.',
         'unexpected' => 'Le transporteur est injoignable. Réessayez plus tard ; les détails sont dans le journal.',
@@ -88,6 +96,11 @@ return [
         'outcome_unknown' => 'Le transporteur n\'a pas répondu, le colis est donc peut-être déjà enregistré. Vérifiez l\'espace du transporteur ; « Réessayer » est disponible :minutes minutes après cette erreur et renvoie la même référence d\'expédition.',
         'return_exists' => 'Cette expédition a déjà un retour ouvert.',
         'return_outcome_unknown' => 'Le transporteur n\'a pas répondu, le retour est donc peut-être déjà enregistré. Vérifiez l\'espace du transporteur ; « Réessayer » est disponible :minutes minutes après cette erreur et enregistre le retour à nouveau, ce qui peut laisser un second code de retour inutilisé chez le transporteur.',
+        'return_id_taken' => 'Le retour :id appartient déjà à un autre retour de cette boutique.',
+        'reconcile_unconfirmed' => 'Confirmez que vous avez vérifié l\'espace du transporteur avant de réessayer.',
+    ],
+    'notes' => [
+        'return_expired' => 'Le retour a expiré sans être utilisé le :date et a été annulé automatiquement.',
     ],
     'history' => [
         'automatic' => 'défini automatiquement par l\'expédition :carrier :tracking',
