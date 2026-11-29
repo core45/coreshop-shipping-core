@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Core45\Shipping\Doctor;
 
+use Core45\Shipping\Contracts\Capabilities\QuotesShippingPrices;
 use Core45\Shipping\ShippingHandlerRegistry;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -59,6 +60,7 @@ final readonly class ShippingDoctor
             $this->legacyConstantCheck(),
             $this->adoptionMarkerCheck(),
             ...$this->paymentRuleChecks(),
+            ...$this->quoteSelfTestChecks(),
         ];
 
         foreach ($this->registry->all() as $key => $handler) {
@@ -96,6 +98,58 @@ final readonly class ShippingDoctor
         }
 
         return $checks;
+    }
+
+    /**
+     * One core.quote.{handlerKey} check per handler with the live-price capability. A handler
+     * without a self-test request is skipped without a quote call, so an account with many
+     * services does not make one call each.
+     *
+     * @return list<DoctorCheck>
+     */
+    public function quoteSelfTestChecks(): array
+    {
+        $checks = [];
+
+        foreach ($this->registry->all() as $key => $handler) {
+            if (!$handler instanceof QuotesShippingPrices) {
+                continue;
+            }
+
+            $id = 'core.quote.'.$key;
+
+            try {
+                $request = $handler->quoteSelfTestRequest();
+
+                if ($request === null) {
+                    $checks[] = new DoctorCheck($id, true, DoctorSeverity::Warning, "Live price self-test of handler '{$key}' skipped: no self-test request is available now.");
+
+                    continue;
+                }
+
+                $quote = $handler->quoteShipping($request);
+
+                $checks[] = $quote === null
+                    ? $this->quoteFailedCheck($id, "Handler '{$key}' returned no quote for its self-test request.")
+                    : new DoctorCheck($id, true, DoctorSeverity::Warning, "Handler '{$key}' answered its live price self-test.");
+            } catch (Throwable $exception) {
+                $checks[] = $this->quoteFailedCheck($id, "Live price self-test of handler '{$key}' threw ".class_basename($exception).'.');
+            }
+        }
+
+        return $checks;
+    }
+
+    private function quoteFailedCheck(string $id, string $message): DoctorCheck
+    {
+        return new DoctorCheck(
+            id: $id,
+            passed: false,
+            severity: DoctorSeverity::Warning,
+            message: $message,
+            fix: 'Check the carrier credentials and connection; until it answers, checkout falls back to the zone rates.',
+            installSection: 'Live prices',
+        );
     }
 
     private function describe(Throwable $exception): string

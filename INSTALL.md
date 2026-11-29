@@ -569,6 +569,17 @@ Expect two routes under `admin/coreshop-shipping`: `coreshop-shipping.labels.bul
 
 5. Order status sync. By default a confirmed shipment sets the order to SHIPPED and mails the tracking link once per shipment. An all-delivered order becomes DELIVERED. The order status is never moved backwards. To switch it off for one shop, set the system setting `shipping.order_status_sync` to `0`. The setting wins over `order_status_sync` in `config/coreshop-shipping.php`. Do not set both.
 
+## Live prices
+
+A handler may price a shipping method live from the carrier by implementing the optional capability `Core45\Shipping\Contracts\Capabilities\QuotesShippingPrices`. Handlers without it keep using the shop's zone rates, so nothing changes for them.
+
+- `quoteShipping(ShippingPriceRequest $request): ?ShippingPriceQuote` returns the carrier's gross price, or `null` when it cannot quote now. It must enforce its own short timeout.
+- `quoteSelfTestRequest(): ?ShippingPriceRequest` returns a request flagged `selfTest` that the doctor quotes, or `null` when no self-test is possible (the doctor then skips the quote call).
+
+Fallback rule: whenever a handler returns `null`, throws, or answers in a currency that cannot be converted, the host must use the zone rate for that method. A failed quote never blocks checkout.
+
+`php artisan shipping:doctor` reports one `core.quote.{handlerKey}` check per quoting handler. A failing check is a warning only.
+
 ## Recovery
 
 | Symptom | Cause | Fix |

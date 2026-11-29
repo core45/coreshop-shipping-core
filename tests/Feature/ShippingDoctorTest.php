@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 use App\Models\Currency;
 use App\Models\Shipping;
+use Carbon\CarbonImmutable;
 use Core45\Shipping\Contracts\ShippingHandler;
 use Core45\Shipping\DeliveryPoint;
 use Core45\Shipping\Doctor\DoctorCheck;
 use Core45\Shipping\Doctor\DoctorSeverity;
 use Core45\Shipping\Doctor\ShippingDoctor;
+use Core45\Shipping\Pricing\Parcel;
+use Core45\Shipping\Pricing\ShippingPriceQuote;
+use Core45\Shipping\Pricing\ShippingPriceRequest;
 use Core45\Shipping\ShippingHandlerRegistry;
+use Core45\Shipping\Tests\Support\FakeQuotingHandler;
 use Core45\Shipping\Tests\Support\FakeShippingHandler;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
@@ -383,4 +388,64 @@ it('only warns when order items cannot record their shipment line, pointing at a
         ->and($check->message)->toContain('Cash on delivery for multi-parcel orders falls back to the first parcel')
         ->and($headings)->toContain($check->installSection)
         ->and(ShippingDoctor::isOk(app(ShippingDoctor::class)->run()))->toBeTrue();
+});
+
+function quotingHandler(string $key = 'fake_quoting'): FakeQuotingHandler
+{
+    $handler = new FakeQuotingHandler($key);
+    $handler->selfTestRequest = new ShippingPriceRequest(1, 'PL', '00-001', 'Warszawa', null, [new Parcel(1000, null, null, null)], 10000, 'PLN', selfTest: true);
+    app(ShippingHandlerRegistry::class)->extend($handler);
+
+    return $handler;
+}
+
+it('passes core.quote for a quoting handler that answers its self-test', function (): void {
+    $handler = quotingHandler();
+    $handler->quote = new ShippingPriceQuote(1299, 'PLN', CarbonImmutable::now());
+
+    $check = doctorCheck('core.quote.fake_quoting');
+
+    expect($check->passed)->toBeTrue()
+        ->and($check->severity)->toBe(DoctorSeverity::Warning)
+        ->and($handler->quoted)->toHaveCount(1)
+        ->and($handler->quoted[0]->selfTest)->toBeTrue();
+});
+
+it('warns when the self-test quote is null or throws', function (?Throwable $failure): void {
+    $handler = quotingHandler();
+    $handler->failWith = $failure;
+
+    $check = doctorCheck('core.quote.fake_quoting');
+
+    expect($check->passed)->toBeFalse()
+        ->and($check->severity)->toBe(DoctorSeverity::Warning)
+        ->and($check->installSection)->toBe('Live prices');
+
+    if ($failure instanceof Throwable) {
+        expect($check->message)->toContain('RuntimeException')
+            ->and($check->message)->not->toContain('secret-detail')
+            ->and($check->message)->not->toContain('#0');
+    }
+})->with([
+    'null quote' => [null],
+    'throws' => [new RuntimeException('secret-detail')],
+]);
+
+it('runs no quote check for a handler without the capability', function (): void {
+    app(ShippingHandlerRegistry::class)->extend(new FakeShippingHandler('plain'));
+
+    $ids = array_map(static fn (DoctorCheck $check): string => $check->id, app(ShippingDoctor::class)->run());
+
+    expect(array_filter($ids, static fn (string $id): bool => str_starts_with($id, 'core.quote.')))->toBe([]);
+});
+
+it('passes core.quote as skipped without a quote call when the self-test request is null', function (): void {
+    $handler = new FakeQuotingHandler('fake_quoting');
+    app(ShippingHandlerRegistry::class)->extend($handler);
+
+    $check = doctorCheck('core.quote.fake_quoting');
+
+    expect($check->passed)->toBeTrue()
+        ->and($check->message)->toContain('skipped')
+        ->and($handler->quoted)->toBe([]);
 });
