@@ -283,7 +283,7 @@ final class ShipmentsRelationManager extends RelationManager
             ->modalDescription(fn (Shipment $record): ?string => $record->is_return ? $this->retryReturnDescription($record) : null)
             ->schema(fn (Shipment $record): array => $record->is_return ? [
                 Checkbox::make('checked_no_existing_return')
-                    ->label(__('coreshop-shipping::shipments.fields.checked_no_existing_return', ['carrier' => self::returnCarrierName($record)]))
+                    ->label(__('coreshop-shipping::shipments.fields.checked_no_existing_return', ['carrier' => self::returnsPanelName($record)]))
                     ->accepted(),
             ] : [])
             ->action(function (Shipment $record, array $data): void {
@@ -327,12 +327,12 @@ final class ShipmentsRelationManager extends RelationManager
             ->icon(Heroicon::OutlinedLink)
             ->color('gray')
             ->modalDescription(fn (Shipment $record): string => __('coreshop-shipping::shipments.actions.adopt_existing_return_description', [
-                'carrier' => self::returnCarrierName($record),
+                'carrier' => self::returnsPanelName($record),
                 'hint' => $this->reconciliationHint($record),
             ]))
             ->schema(fn (Shipment $record): array => [
                 TextInput::make('existing_return_id')
-                    ->label(__('coreshop-shipping::shipments.fields.existing_return_id', ['carrier' => self::returnCarrierName($record)]))
+                    ->label(__('coreshop-shipping::shipments.fields.existing_return_id', ['carrier' => self::returnsPanelName($record)]))
                     ->required()
                     ->maxLength(100)
                     ->regex('/^[A-Za-z0-9-]+$/'),
@@ -353,7 +353,7 @@ final class ShipmentsRelationManager extends RelationManager
     {
         $parameters = [
             'warning' => ShipmentOperationFailed::returnOutcomeUnknown()->getMessage(),
-            'carrier' => self::returnCarrierName($return),
+            'carrier' => self::returnsPanelName($return),
         ];
 
         if (!$return->shippingHandler() instanceof ReconcilesReturns) {
@@ -370,11 +370,15 @@ final class ShipmentsRelationManager extends RelationManager
         return $handler instanceof ReconcilesReturns ? $handler->returnReconciliationHint($return) : '';
     }
 
-    private static function returnCarrierName(Shipment $shipment): string
+    /**
+     * The panel the admin checks for an existing return: the carrier's returns panel when it
+     * names one (ReconcilesReturns), else the carrier's name.
+     */
+    private static function returnsPanelName(Shipment $shipment): string
     {
         $handler = $shipment->shippingHandler();
 
-        return $handler instanceof ReconcilesReturns ? $handler->carrierName() : self::carrierName($shipment);
+        return $handler instanceof ReconcilesReturns ? $handler->returnsPanelName() : self::carrierName($shipment);
     }
 
     /**

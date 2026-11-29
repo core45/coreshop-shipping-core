@@ -479,15 +479,13 @@ final readonly class ShipmentService
 
     /**
      * Whether the admin may enter the carrier's id of a return that a lost answer left without
-     * one (adoptExistingReturn()): a Created return row with no external id whose create call
-     * has ended (the "outcome unknown" error is set, or Retry is open).
+     * one (adoptExistingReturn()): in the same window as Retry (isRetryable()), so a Retry or
+     * an adopt in flight (each refreshes updated_at when it claims the row) closes the other.
      */
     public function canAdoptExistingReturn(Shipment $return): bool
     {
         return $return->is_return
-            && $return->status === ShipmentStatus::Created
-            && $return->external_id === null
-            && ($return->error !== null || $this->isRetryable($return))
+            && $this->isRetryable($return)
             && $this->registry->get($return->handler) instanceof ReconcilesReturns;
     }
 
@@ -519,7 +517,7 @@ final readonly class ShipmentService
             DB::transaction(function () use ($return, $externalId): void {
                 $locked = Shipment::query()->whereKey($return->getKey())->lockForUpdate()->firstOrFail();
 
-                if (!$locked->is_return || $locked->status !== ShipmentStatus::Created || $locked->external_id !== null) {
+                if (!$locked->is_return || !$this->isRetryable($locked)) {
                     throw ShipmentOperationFailed::notInState('adopt_return');
                 }
 

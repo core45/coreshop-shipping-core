@@ -57,7 +57,7 @@ return [
         'retry_return_description' => ':warning Zanim ponowisz, poszukaj tego zwrotu w panelu :carrier: :hint Jeśli tam jest, zamknij to okno i użyj „Wpisz identyfikator istniejącego zwrotu”. „Ponów” rejestruje nowy zwrot.',
         'retry_return_description_generic' => ':warning Zanim ponowisz, sprawdź w panelu :carrier, czy zwrot tego zamówienia już istnieje. „Ponów” rejestruje nowy zwrot.',
         'adopt_existing_return' => 'Wpisz identyfikator istniejącego zwrotu',
-        'adopt_existing_return_description' => 'Dla zwrotu znalezionego w panelu :carrier: :hint Kod, numer przesyłki i termin ważności zostaną pobrane z :carrier, a klient dostanie e-mail. Nic nowego nie zostanie zarejestrowane.',
+        'adopt_existing_return_description' => 'Dla zwrotu znalezionego w panelu :carrier: :hint Kod, numer przesyłki i termin ważności zostaną pobrane od przewoźnika, a klient dostanie e-mail. Nic nowego nie zostanie zarejestrowane.',
     ],
     'notifications' => [
         'created' => 'Przesyłka utworzona',

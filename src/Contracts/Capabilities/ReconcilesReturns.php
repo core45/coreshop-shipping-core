@@ -23,6 +23,12 @@ interface ReconcilesReturns
     public function carrierName(): string;
 
     /**
+     * The name of the carrier panel where returns are listed, as admins know it (e.g. "InPost
+     * Returns", not the parcel panel), for the Retry checkbox and the adopt form.
+     */
+    public function returnsPanelName(): string;
+
+    /**
      * What the admin looks for in the carrier panel to find this row's return: the references
      * it was (or would have been) sent with, e.g. client reference and order number.
      */
