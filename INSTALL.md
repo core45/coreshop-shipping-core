@@ -35,13 +35,16 @@ Only a failed check with severity `error` makes the exit code 1. A warning never
 
 ## Composer
 
-1. Check whether the package is required directly:
+1. Check whether the package is required directly (not only in `require-dev`):
 
 ```bash
-grep -n '"core45/coreshop-shipping-core"' composer.json
+jq -e '.require["core45/coreshop-shipping-core"]' composer.json
+echo "exit=$?"
 ```
 
-Expect: one line inside `require`. Boost ignores packages that are only pulled in as dependencies, so the entry must be in the root `composer.json`.
+Expect when installed: a version string such as `"@dev"` or `"^1.0"`, then `exit=0`. Expect when missing: no output and `exit=1`. Boost ignores packages that are only pulled in as dependencies, so the entry must be in the root `composer.json` `require`.
+
+If `jq` is not installed (`command -v jq` prints nothing), use this instead and read the result by eye: `php -r '$c = json_decode(file_get_contents("composer.json"), true); var_dump($c["require"]["core45/coreshop-shipping-core"] ?? null);'`. Expect a string, not `NULL`.
 
 2. If there is no line, run:
 
@@ -69,8 +72,25 @@ ls boost.json
 
 If the file does not exist, skip to Migrations.
 
-2. In `boost.json`, add `"core45/coreshop-shipping-core"` to the `packages` array and `"coreshop-shipping-development"` to the `skills` array. Keep the JSON valid.
-3. Run:
+2. Add the package and the skill. This command is idempotent (running it twice adds nothing twice) and creates a missing array:
+
+```bash
+jq '.packages = ((.packages // []) + ["core45/coreshop-shipping-core"] | unique) | .skills = ((.skills // []) + ["coreshop-shipping-development"] | unique)' boost.json > boost.json.new && mv boost.json.new boost.json
+```
+
+   Note: `unique` sorts the two arrays. That is harmless, but the diff will show reordered lines. `jq` also rewrites indentation to 2 spaces; accept it.
+
+   Without `jq`: open `boost.json` and add `"core45/coreshop-shipping-core",` as a new line inside the `"packages": [ ... ]` array and `"coreshop-shipping-development",` inside `"skills": [ ... ]` (create `"skills": []` next to `"packages"` if it is missing). No trailing comma after the last item.
+
+3. Check the result:
+
+```bash
+jq -e '(.packages | index("core45/coreshop-shipping-core")) != null and (.skills | index("coreshop-shipping-development")) != null' boost.json
+```
+
+Expect: `true`. Anything else (or `jq: error`): the JSON is broken; restore with `git checkout boost.json` only if it was clean before you started, otherwise stop and ask.
+
+4. Run:
 
 ```bash
 php artisan boost:update
@@ -88,7 +108,20 @@ The package loads its own migrations. You never publish them. They add the nulla
 php artisan migrate --pretend
 ```
 
-Expect: SQL for `add_handler_to_shippings_table`, `create_shipments_table` and `create_shipment_events_table`. Other pending migrations of the shop may also be listed. If any listed statement drops or renames something that is not from these three files, stop.
+Expect: `--pretend` prints each pending migration as a header line (the migration file name followed by dots), and under it one indented line per SQL statement, starting with `⇂`. The statements belong to the header line above them. Example:
+
+```
+  2026_11_28_000000_add_handler_to_shippings_table ....
+  ⇂ alter table `shippings` add `handler` varchar(50) null
+  2026_11_28_000003_drop_geo_scoring_tables_and_permissions ....
+  ⇂ drop table if exists `geo_score_snapshots`
+```
+
+The three package migrations are `add_handler_to_shippings_table`, `create_shipments_table` and `create_shipment_events_table`. Other pending migrations of the shop may also be listed. Read the header lines first. A `drop` or `rename` statement under a header that is **not** one of the three: the migration is not from this package. Stop and ask the owner before step 3, because `php artisan migrate` runs every pending migration, not only these three (in the example above it would drop `geo_score_snapshots`). To list only the statements that destroy data, with their headers:
+
+```bash
+php artisan migrate --pretend | grep -iE '^\s+[0-9]{4}_[0-9]{2}_[0-9]{2}_|drop |rename '
+```
 
 2. If `APP_ENV=production`, stop and ask the owner before step 3.
 3. Run:
@@ -97,7 +130,7 @@ Expect: SQL for `add_handler_to_shippings_table`, `create_shipments_table` and `
 php artisan migrate
 ```
 
-Expect: three lines ending in `DONE` for the three migrations. The handler migration is guarded with `Schema::hasColumn`, so it is safe on a shop that already has the column.
+Expect: a line ending in `DONE` for each pending migration, including the three of this package. The handler migration is guarded with `Schema::hasColumn`, so it is safe on a shop that already has the column.
 
 4. Check:
 
@@ -141,7 +174,14 @@ Loop:
 3. Open its `file`, find its `anchor` with grep, apply the pair below.
 4. Run doctor again. Repeat until it exits 0.
 
-Do not edit more than one pair between two doctor runs. Reference snippets come from this shop (commits 794fa65f, 9424aa3d, 4e1ddd0b, b49fb841, 1ed78f73, 16f4f0d6, 37820f89). Your shop's code differs: copy the idea, not the text.
+Do not edit more than one pair between two doctor runs.
+
+Some pairs need you to find the right file first, because your shop names things differently. Use the grep command given in the pair. If it prints:
+- **no hit**: the shop may not have this seam. Skip the edit, note it in your report, and rely on the acceptance check.
+- **one hit**: edit that place.
+- **several hits**: open each one. Edit every place that builds a list a customer sees or a value a customer can submit (checkout, cart, API). Leave places that only read one known row (a seeder, an import). If you cannot tell which kind a hit is, stop and ask the owner. Never guess.
+
+Every pair ends with an **Accept** line: one command that must pass before you go on. Reference snippets come from this shop (commits 794fa65f, 9424aa3d, 4e1ddd0b, b49fb841, 1ed78f73, 16f4f0d6, 37820f89). Your shop's code differs: copy the idea, not the text.
 
 ### Pair 1: legacy locker id (doctor id: core.legacy_constant)
 
@@ -157,7 +197,7 @@ private function requiresDeliveryPoint(Shipping $shipping): bool
 ```
 
 Pass `requiresDeliveryPoint` and `handler: $shipping->handler` into each quote line (`ShippingQuoteLine`).
-Verify: `grep -rn 'DELIVERY_POINT_SHIPPING_ID' app` prints nothing.
+Accept: `grep -rn 'DELIVERY_POINT_SHIPPING_ID' app` prints nothing, and doctor id `core.legacy_constant` is `[PASS]`.
 
 ### Pair 2: fail closed on an unknown handler (host test)
 
@@ -176,7 +216,15 @@ public function resolve(Shipping $shipping, ?Country $country): ?ResolvedShippin
 }
 ```
 
-`hasAvailableHandler($handler)` is true for `null`, and for a key where `$this->handlers->has($handler)`. Use it in every place that lists shipping ids (the Filament order form too, see Pair 11).
+`hasAvailableHandler($handler)` is true for `null`, and for a key where `$this->handlers->has($handler)`. Use it in every place that lists shipping ids (the Filament order form too, see Pair 11). To find them:
+
+```bash
+grep -rn "availableShippingIds\|Shipping::query()" app
+```
+
+Apply the several-hits rule above: every hit that feeds a customer-facing list or validates a submitted shipping id needs the check; a bootstrapper or seeder does not.
+
+Accept: `php artisan test --compact tests/Feature/Shipping/ShippingRateResolverTest.php` passes (in your shop: a test where a row with an unknown handler gets no rate, and one where a null handler still gets a rate).
 
 ### Pair 3: the session stores {handler, code} (host test)
 
@@ -194,6 +242,16 @@ final readonly class DeliveryPointSelection
 ```
 
 `make()` checks the handler against `/^[a-z][a-z0-9_]{0,49}\z/` and caps the code length (this shop: 64).
+
+Find the session store (a class, not a method) with:
+
+```bash
+grep -rn "delivery_point" app/Services app/DTOs
+```
+
+Edit the class that writes the checkout choice into the session. Do not edit classes that only read order data.
+
+Accept: `php artisan test --compact tests/Feature/Checkout/DeliveryPointSelectionTest.php` passes. In your shop, a test where a session holding only `delivery_point_id` reads as no point.
 
 ### Pair 4: re-resolve the point on every build (host test)
 
@@ -216,6 +274,8 @@ private function resolveDeliveryPoint(?DeliveryPointSelection $selected): ?Deliv
 
 The checkout fingerprint (the `version` that the wallet compares) uses `handler:code` of the re-resolved point, or null. One in-flight wallet payment may mismatch once after deploy. That is expected.
 A quote line accepts a point only when `$point->handler` equals the handler of the line's shipping row.
+
+Accept: `php artisan test --compact tests/Feature/Checkout/CheckoutSnapshotBuilderTest.php` passes. In your shop, a test where the registry answers with a point of another handler or code, and the snapshot has no point.
 
 ### Pair 5: order data keeps new and legacy keys (host test)
 
@@ -242,11 +302,19 @@ foreach ($data->shippingQuote->lines as $line) {
 }
 ```
 
-The default `OrderDataShipmentLines` reads these keys to build shipment lines. If your order data is shaped differently, bind your own `Core45\Shipping\Contracts\ResolvesOrderShipmentLines`.
+The default `OrderDataShipmentLines` reads these keys to build shipment lines. If your order data is shaped differently (check: `grep -n "delivery_point" app/Services/Checkout/OrderCreator.php` finds no `delivery_point` or `delivery_points` key), bind your own `Core45\Shipping\Contracts\ResolvesOrderShipmentLines`.
+
+Accept: `php artisan test --compact tests/Feature/Shipping/OrderCreatorShippingLinesTest.php tests/Feature/Shipping/Core/Shipments/OrderDataShipmentLinesTest.php` passes.
 
 ### Pair 6: Livewire cart state and event (host test)
 
-Anchors: `selectedPoint` in the cart component (here `ShoppingCartV2`), `delivery-point-selected`
+Anchors: `selectedPoint` in the cart component (here `ShoppingCartV2`), `delivery-point-selected`. Find your cart component (the name differs per shop; if it has no `selectedPoint` yet, add the two properties):
+
+```bash
+grep -rln "delivery-point-selected\|DELIVERY_POINT_SELECTED_EVENT" app/Livewire resources/views
+```
+
+One component that handles the event is the one to edit. Several: edit the one that owns the checkout totals; stop and ask if two components both own checkout state.
 Change: keep only the choice in locked properties. Listen for the picker event with a tolerant signature.
 
 ```php
@@ -276,6 +344,8 @@ public function handleDeliveryPointSelection(mixed $handler = null, mixed $code 
 Why untyped parameters: the browser can dispatch the event itself with any payload, and a typed signature would turn that into a 500. `...$ignored` swallows extra positional keys (mixed payload).
 The page renders the point from the snapshot builder, never from a property.
 
+Accept: `php artisan test --compact tests/Feature/Checkout/DeliveryPointSelectionTest.php` passes (it dispatches the event with a forged payload and expects no 500).
+
 ### Pair 7: mount the picker dynamically
 
 Anchor: `pickerComponent` in the checkout blade
@@ -288,6 +358,8 @@ Change: the handler names its picker component. The blade does not know carriers
 ```
 
 Use `$pointHandler->label()` for the carrier name in headings.
+
+Accept: `grep -rn "pickerComponent" resources/views` has a hit, and `php artisan test --compact tests/Feature/Checkout/LockerPaymentSelectionTest.php` passes.
 
 ### Pair 8: hide the street address for point delivery
 
@@ -303,6 +375,8 @@ public bool $hideAddress = false;
 <livewire:front.checkout.customer-form :hide-address="$this->shippingQuote->hidesAddress()" />
 ```
 
+Accept: `php artisan test --compact tests/Feature/Checkout/DeliveryPointSelectionTest.php --filter=hides_the_address` passes (test `test_the_customer_form_hides_the_address_for_a_pickup_point`). If the filter matches nothing in your shop, run the whole file.
+
 ### Pair 9: payment rules (host test)
 
 See the Payment rules section. Anchor: `PaymentRules`. The checkout offers payment methods through the rules. The wallet intent and the wallet completer call the same `allows()` check before charging.
@@ -312,6 +386,10 @@ if (!$this->paymentRules->allows(PaymentMethodId::Stripe->value, $snapshot)) {
     // reject the wallet payment
 }
 ```
+
+Find the wallet classes with `grep -rln "allows(\|PaymentRules" app` and edit every class that starts or completes a wallet payment. Several hits: edit each that charges; a class that only lists methods already uses the rules.
+
+Accept: `php artisan test --compact tests/Feature/Checkout/PaymentRulesTest.php tests/Feature/Checkout/WalletOrderCompleterTest.php` passes, and doctor id `core.payment_rules` is `[PASS]`.
 
 ### Pair 10: Filament shipping form (host test)
 
@@ -333,6 +411,8 @@ private static function handlerOptions(): array
 }
 ```
 
+Accept: `grep -n "'handler'" app/Models/Shipping.php` has a hit, and `php artisan tinker --execute 'echo in_array("handler", (new App\Models\Shipping)->getFillable()) ? "yes" : "no";'` prints `yes`. No dedicated test exists in this shop; if you add one, test that saving an unknown key is rejected.
+
 ### Pair 11: Filament order form filter
 
 Anchor: `hasAvailableHandler` in `OrderForm`
@@ -342,6 +422,8 @@ Change: the admin's shipping select on an order lists only rows whose handler is
 || $resolver->hasAvailableHandler($shipping->handler)
 ```
 
+Accept: `grep -rn "hasAvailableHandler" app/Filament` has a hit in the file that lists shipping rows on the order form (find it with `grep -rn "Shipping::query()" app/Filament`).
+
 ### Pair 12: the adoption marker (doctor id: host.adoption.marker)
 
 Anchor: `'adopted'` in `config/coreshop-shipping.php`
@@ -350,6 +432,8 @@ Change: set the value to the contract version doctor names in its message (now `
 ```php
 'adopted' => 1,
 ```
+
+Accept: doctor id `host.adoption.marker` is `[PASS]`.
 
 ### Last step of adoption: verify
 
@@ -449,4 +533,7 @@ Expect two routes under `admin/coreshop-shipping`: `coreshop-shipping.labels.bul
 | A customer sees no locker method | The row's handler is not registered (fail closed) | Same as `core.handlers_registered`. |
 | Customer had to choose the point again after deploy | Old session held `delivery_point_id` | Expected. No action. |
 | A shipment is stuck without a carrier id | The carrier call ended without an answer | 10 minutes (`ShipmentService::STUCK_AFTER_MINUTES`) after the error or the last attempt, the admin Retry action works. Retry is idempotent, and one click claims the row, so a second click stops. |
+| A Failed shipment is retried | The admin pressed Retry on a row the carrier rejected | The row's old carrier id moves to `meta['previous_external_ids']` and is never adopted again. A shipment that is already final is never failed. |
+| A shipment turned Failed after it was created | The carrier reported a rejection later (webhook or poll) | Carrier packages call `ShipmentService::markFailed()`. Read the `error` on the shipment, fix the cause, then Retry. |
+| A pickup order shows no result or a claim stays on the shipments | The carrier answered nothing to `OrdersPickups::orderPickup()` | The claim is kept on purpose until an admin has checked the carrier's own panel. Never release it from code. Ask the owner. |
 | Rolling back the install | | `php artisan migrate:rollback --step=3` only on a copy of the database, after the owner agrees. Remove host edits in reverse order of the pairs. The tables hold shipment history: never drop them without a backup. |
