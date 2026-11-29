@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\OrderStatus;
+use Core45\Shipping\Contracts\ProvidesOperatorMessage;
 use Core45\Shipping\Enums\ShipmentStatus;
 use Core45\Shipping\Events\ShipmentCreated;
 use Core45\Shipping\Exceptions\ShipmentOperationFailed;
@@ -57,7 +58,7 @@ it('records the parcel a carrier registered for a lost create call, once', funct
     $shipment = $this->service->create(ShipmentTesting::lockerOrder(), 'bulk');
     $shipment->forceFill(['meta' => [...$shipment->meta, 'carrier_package' => ['attempt' => 'x'], 'kept' => true]])->save();
 
-    $recorded = $this->service->recordLostCreate($shipment, new ShipmentResult('EXT-FOUND', ShipmentStatus::Created, 'NEW', 'WB-1', ['id' => 'EXT-FOUND']), ['carrier_package']);
+    $recorded = $this->service->recordLostCreate($shipment, new ShipmentResult('EXT-FOUND', ShipmentStatus::Created, 'NEW', 'WB-1', ['id' => 'EXT-FOUND'], forgetMetaKeys: ['carrier_package']));
 
     expect($recorded->external_id)->toBe('EXT-FOUND')
         ->and($recorded->tracking_number)->toBe('WB-1')
@@ -76,6 +77,37 @@ it('records the parcel a carrier registered for a lost create call, once', funct
         ->and(fn () => $this->service->recordLostCreate(Shipment::factory()->for(ShipmentTesting::lockerOrder())->create(['external_id' => null]), new ShipmentResult(null)))->toThrow(ShipmentOperationFailed::class)
         ->and($recorded->fresh()->external_id)->toBe('EXT-FOUND');
     Event::assertDispatchedTimes(ShipmentCreated::class, 1);
+});
+
+it('drops the handler\'s own meta keys in the write that stores the external id', function (): void {
+    $order = ShipmentTesting::lockerOrder();
+    $this->carrier->forgetMetaKeys = ['carrier_package'];
+    $this->carrier->duringCreate = function (ShipmentRequest $request): void {
+        // The handler guarded its call with a marker of its own.
+        $request->shipment->forceFill(['meta' => [...$request->shipment->meta, 'carrier_package' => ['sent' => 'EXT']]])->save();
+    };
+
+    $shipment = $this->service->create($order, 'bulk');
+
+    expect($shipment->external_id)->toBe('EXT-'.$shipment->id)
+        ->and($shipment->fresh()->meta)->not->toHaveKey('carrier_package')
+        ->and($shipment->fresh()->meta)->toHaveKey('options');
+});
+
+it('stores the handler\'s own message for a create call with an unknown outcome', function (): void {
+    $this->carrier->failCreationWith = new class('timed out') extends RuntimeException implements ProvidesOperatorMessage
+    {
+        public function operatorMessage(): string
+        {
+            return 'Check the carrier panel, then resolve the shipment.';
+        }
+    };
+
+    $shipment = $this->service->create(ShipmentTesting::lockerOrder(), 'bulk');
+
+    expect($shipment->status)->toBe(ShipmentStatus::Created)
+        ->and($shipment->active_key)->not->toBeNull()
+        ->and($shipment->fresh()->error)->toBe('Check the carrier panel, then resolve the shipment.');
 });
 
 it('treats a Created row left without an external id as retryable only after a while', function (): void {

@@ -17,6 +17,7 @@ use Core45\Shipping\Contracts\Capabilities\ProvidesBulkLabels;
 use Core45\Shipping\Contracts\Capabilities\ProvidesLabels;
 use Core45\Shipping\Contracts\Capabilities\ReconcilesReturns;
 use Core45\Shipping\Contracts\Capabilities\TracksShipments;
+use Core45\Shipping\Contracts\ProvidesOperatorMessage;
 use Core45\Shipping\Contracts\ResolvesOrderShipmentLines;
 use Core45\Shipping\Contracts\ShippingHandler;
 use Core45\Shipping\Enums\ShipmentStatus;
@@ -1318,8 +1319,10 @@ final readonly class ShipmentService
         } catch (Throwable $exception) {
             // A timeout may come after the carrier accepted the parcel: the row keeps its line
             // (still Created, active) so nothing can register a second parcel; Retry resends it.
+            // A handler that resolves a lost call its own way says how (ProvidesOperatorMessage).
             $this->logCarrierFailure($exception);
-            $shipment->forceFill(['error' => ShipmentOperationFailed::outcomeUnknown()->getMessage()])->save();
+            $message = $exception instanceof ProvidesOperatorMessage ? $exception->operatorMessage() : ShipmentOperationFailed::outcomeUnknown()->getMessage();
+            $shipment->forceFill(['error' => mb_substr($message, 0, self::MAX_ERROR_LENGTH)])->save();
 
             return $shipment;
         }
@@ -1332,15 +1335,13 @@ final readonly class ShipmentService
      * answer (still Created, outbound, no external id), for a carrier whose create call cannot
      * look a lost call up by itself: the admin found the parcel in the carrier's panel. Nothing
      * is sent to the carrier. The row takes $result exactly as a successful create does
-     * (external id, tracking number, carrier response, error cleared), and ShipmentCreated and
-     * the create tracking event fire.
-     *
-     * @param  list<string>  $forgetMetaKeys  the carrier package's own meta keys, removed in the same write
+     * (external id, tracking number, carrier response, error cleared, $result->forgetMetaKeys
+     * removed), and ShipmentCreated and the create tracking event fire.
      *
      * @throws ShipmentOperationFailed when $result has no external id, or the row (re-read under
      *                                 its lock) no longer waits for an answer
      */
-    public function recordLostCreate(Shipment $shipment, ShipmentResult $result, array $forgetMetaKeys = []): Shipment
+    public function recordLostCreate(Shipment $shipment, ShipmentResult $result): Shipment
     {
         if ($result->externalId === null || $result->externalId === '') {
             throw ShipmentOperationFailed::notInState('adopt');
@@ -1350,19 +1351,19 @@ final readonly class ShipmentService
             if ($locked->is_return || $locked->status !== ShipmentStatus::Created || $locked->external_id !== null) {
                 throw ShipmentOperationFailed::notInState('adopt');
             }
-        }, $forgetMetaKeys);
+        });
     }
 
     /**
      * Stores a carrier's create answer on the row, re-read under its lock: a webhook may have
-     * updated it during the carrier call. $guard may refuse the locked row.
+     * updated it during the carrier call. $guard may refuse the locked row. The external id and
+     * the removal of $result->forgetMetaKeys are one write.
      *
      * @param  (callable(Shipment): void)|null  $guard
-     * @param  list<string>  $forgetMetaKeys
      */
-    private function storeCreated(Shipment $shipment, ShipmentResult $result, string $source, ?callable $guard = null, array $forgetMetaKeys = []): Shipment
+    private function storeCreated(Shipment $shipment, ShipmentResult $result, string $source, ?callable $guard = null): Shipment
     {
-        $updated = DB::transaction(function () use ($shipment, $result, $source, $guard, $forgetMetaKeys): Shipment {
+        $updated = DB::transaction(function () use ($shipment, $result, $source, $guard): Shipment {
             $locked = Shipment::query()->whereKey($shipment->getKey())->lockForUpdate()->firstOrFail();
 
             if ($guard !== null) {
@@ -1373,7 +1374,7 @@ final readonly class ShipmentService
 
             unset($meta[self::CONFLICTING_EXTERNAL_ID]);
 
-            foreach ($forgetMetaKeys as $key) {
+            foreach ($result->forgetMetaKeys as $key) {
                 unset($meta[$key]);
             }
 

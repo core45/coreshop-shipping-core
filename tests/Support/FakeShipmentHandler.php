@@ -52,6 +52,9 @@ final class FakeShipmentHandler implements AdoptsExistingShipments, CancelsShipm
 
     public ?string $createdTrackingNumber = null;
 
+    /** @var list<string> passed on as ShipmentResult::$forgetMetaKeys of the create result */
+    public array $forgetMetaKeys = [];
+
     public TrackingResult $tracking;
 
     public bool $cancellable = true;
@@ -157,6 +160,7 @@ final class FakeShipmentHandler implements AdoptsExistingShipments, CancelsShipm
             carrierStatus: $this->createdStatus === ShipmentStatus::Created ? 'created' : $this->createdStatus->value,
             trackingNumber: $this->createdTrackingNumber,
             raw: ['id' => 'EXT-'.$request->shipment->id],
+            forgetMetaKeys: $this->forgetMetaKeys,
         );
     }
 
