@@ -102,6 +102,19 @@ it('rejects an option the handler does not offer and cash on delivery above its 
         ->and($this->carrier->createRequests[0]->codAmount)->toBe(10000);
 });
 
+it('collects on delivery for a wildcard-mapped handler', function (): void {
+    ShipmentTesting::plnCurrency();
+    config(['coreshop-shipping.payment_rules.on_delivery_by_handler' => ['fake_*' => ['door' => 2, 'point' => 10]]]);
+    $order = ShipmentTesting::lockerOrder(attributes: ['paid' => false, 'payment_method_id' => 10, 'total' => 50000]);
+    $line = $this->service->shippableLines($order)[0];
+
+    expect($this->service->collectsOnDelivery($order, $line))->toBeTrue();
+
+    $order->payment_method_id = 2;
+
+    expect($this->service->collectsOnDelivery($order, $line))->toBeFalse();
+});
+
 it('stores a carrier rejection as a failed shipment that retry sends again', function (): void {
     $order = ShipmentTesting::lockerOrder();
     $this->carrier->rejectCreationWith = 'receiver phone is invalid';

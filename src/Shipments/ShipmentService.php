@@ -25,6 +25,7 @@ use Core45\Shipping\Events\ShipmentStatusChanged;
 use Core45\Shipping\Exceptions\ShipmentOperationFailed;
 use Core45\Shipping\Models\Shipment;
 use Core45\Shipping\Models\ShipmentEvent;
+use Core45\Shipping\OnDeliveryPaymentMap;
 use Core45\Shipping\Shipments\Data\OrderShipmentLine;
 use Core45\Shipping\Shipments\Data\ReturnResult;
 use Core45\Shipping\Shipments\Data\ShipmentLabel;
@@ -83,6 +84,7 @@ final readonly class ShipmentService
     public function __construct(
         private ShippingHandlerRegistry $registry,
         private ResolvesOrderShipmentLines $lines,
+        private OnDeliveryPaymentMap $onDeliveryPayments,
     ) {}
 
     /**
@@ -430,10 +432,9 @@ final readonly class ShipmentService
      */
     public function collectsOnDelivery(Order $order, OrderShipmentLine $line): bool
     {
-        $byHandler = config('coreshop-shipping.payment_rules.on_delivery_by_handler');
-        $paymentId = is_array($byHandler) ? ($byHandler[$line->handler] ?? null) : null;
+        $paymentId = $this->onDeliveryPayments->paymentIdFor($line->handler);
 
-        if ($order->paid || !is_int($paymentId) || (int) $order->payment_method_id !== $paymentId) {
+        if ($order->paid || $paymentId === null || (int) $order->payment_method_id !== $paymentId) {
             return false;
         }
 

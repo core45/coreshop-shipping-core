@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Core45\Shipping\Doctor;
 
 use Core45\Shipping\Contracts\Capabilities\QuotesShippingPrices;
+use Core45\Shipping\OnDeliveryPaymentMap;
 use Core45\Shipping\ShippingHandlerRegistry;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -424,14 +425,35 @@ final readonly class ShippingDoctor
             if (!is_array($byHandler)) {
                 $problems[] = 'on_delivery_by_handler is missing or not an array';
             } else {
-                foreach ($byHandler as $key => $paymentId) {
+                foreach ($byHandler as $key => $value) {
                     $key = (string) $key;
+                    $isWildcard = preg_match(OnDeliveryPaymentMap::WILDCARD_PATTERN, $key) === 1;
+                    $isDoorPoint = is_array($value);
 
-                    if ($idsValid && !in_array($paymentId, $ids, true)) {
-                        $problems[] = "on_delivery_by_handler['{$key}'] is not listed in on_delivery_payment_ids";
+                    if (str_contains($key, '*') && !$isWildcard) {
+                        $problems[] = "on_delivery_by_handler['{$key}'] is not a valid wildcard (use a prefix ending in _*)";
                     }
 
-                    if ($key !== ShippingHandlerRegistry::NO_HANDLER_KEY && !$this->registry->has($key)) {
+                    if ($isDoorPoint && (array_keys($value) !== ['door', 'point'] && array_keys($value) !== ['point', 'door'])) {
+                        $problems[] = "on_delivery_by_handler['{$key}'] must have exactly the keys door and point";
+                        $value = [];
+                    }
+
+                    foreach ($isDoorPoint ? $value : [$value] as $paymentId) {
+                        if ($idsValid && !in_array($paymentId, $ids, true)) {
+                            $problems[] = "on_delivery_by_handler['{$key}'] is not listed in on_delivery_payment_ids";
+                        }
+                    }
+
+                    if ($key === ShippingHandlerRegistry::NO_HANDLER_KEY) {
+                        continue;
+                    }
+
+                    $matches = $isWildcard
+                        ? array_any(array_keys($this->registry->all()), static fn (string $handlerKey): bool => str_starts_with($handlerKey, substr($key, 0, -1)))
+                        : $this->registry->has($key);
+
+                    if (!$matches) {
                         $unregistered[] = $key;
                     }
                 }

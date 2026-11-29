@@ -20,7 +20,7 @@ declare(strict_types=1);
 |     admin_route_prefix: string,
 |     payment_rules: array{
 |         on_delivery_payment_ids: list<int>,
-|         on_delivery_by_handler: array<string, int>,
+|         on_delivery_by_handler: array<string, int|array{door: int, point: int}>,
 |     },
 | }
 */
@@ -65,10 +65,16 @@ return [
         | a literal null silently becomes '' and would match by accident. Real handler
         | keys can never start with an underscore (the registry rejects them), so this
         | key cannot collide with a carrier package.
+        |
+        | A key ending in '_*' is a wildcard over handler keys ('apaczka_*' matches
+        | 'apaczka_21'). An exact key wins, then the longest wildcard prefix. A value is a
+        | payment id, or ['door' => id, 'point' => id]. '_no_handler' matches exactly only.
         */
         'on_delivery_by_handler' => [
             '_no_handler' => 2,     // Cash on delivery (courier)
             'inpost_locker' => 10,  // Pay at the locker
+            // Wildcard key, door and point ids by the handler's requiresDeliveryPoint():
+            // 'apaczka_*' => ['door' => 2, 'point' => 10],
         ],
 
     ],

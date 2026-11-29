@@ -290,6 +290,32 @@ it('warns, not fails, for an unregistered payment rules handler key', function (
     expect(doctorCheck('core.payment_rules')->passed)->toBeTrue();
 });
 
+it('accepts a well-formed wildcard mapping', function (): void {
+    app(ShippingHandlerRegistry::class)->extend(new FakeShippingHandler('apaczka_1'));
+    config(['coreshop-shipping.payment_rules.on_delivery_by_handler' => ['_no_handler' => 2, 'apaczka_*' => ['door' => 2, 'point' => 10]]]);
+
+    expect(doctorCheck('core.payment_rules')->passed)->toBeTrue()
+        ->and(doctorCheck('core.payment_rules.handlers')->passed)->toBeTrue();
+});
+
+it('fails core.payment_rules for a door/point value missing a key or naming an id outside on_delivery_payment_ids', function (array $value): void {
+    config(['coreshop-shipping.payment_rules.on_delivery_by_handler' => ['apaczka_*' => $value]]);
+
+    expect(doctorCheck('core.payment_rules')->passed)->toBeFalse();
+})->with([
+    'missing point' => [['door' => 2]],
+    'id outside the list' => [['door' => 2, 'point' => 99]],
+]);
+
+it('warns core.payment_rules.handlers when a wildcard matches no registered handler', function (): void {
+    config(['coreshop-shipping.payment_rules.on_delivery_by_handler' => ['apaczka_*' => 2]]);
+
+    $check = doctorCheck('core.payment_rules.handlers');
+
+    expect($check->passed)->toBeFalse()->and($check->severity)->toBe(DoctorSeverity::Warning)
+        ->and($check->message)->toContain('apaczka_*');
+});
+
 it('appends handler checks in registration order and survives a throwing diagnose', function (): void {
     $registry = app(ShippingHandlerRegistry::class);
     $registry->extend(new FakeShippingHandler('first', diagnoseChecks: [new DoctorCheck('first.a', true, DoctorSeverity::Error, 'ok')]));
