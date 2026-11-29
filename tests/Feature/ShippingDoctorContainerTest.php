@@ -4,41 +4,68 @@ declare(strict_types=1);
 
 use Core45\Shipping\Contracts\ProvidesDoctorChecks;
 use Core45\Shipping\Doctor\DoctorCheck;
+use Core45\Shipping\Doctor\DoctorCheckProviders;
 use Core45\Shipping\Doctor\DoctorSeverity;
 use Core45\Shipping\Doctor\ShippingDoctor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
-it('resolves the doctor from the container with the tagged check providers', function (): void {
-    $this->app->bind('test.doctor-provider', fn (): ProvidesDoctorChecks => new class implements ProvidesDoctorChecks
+final class HealthyDoctorProvider implements ProvidesDoctorChecks
+{
+    public function doctorChecks(): array
     {
-        public function doctorChecks(): array
-        {
-            return [new DoctorCheck('tagged.provider', true, DoctorSeverity::Error, 'ok')];
-        }
-    });
-    $this->app->tag(['test.doctor-provider'], ShippingDoctor::CHECKS_TAG);
+        return [new DoctorCheck('healthy.provider', true, DoctorSeverity::Error, 'ok')];
+    }
+}
 
-    $ids = array_map(static fn (DoctorCheck $check): string => $check->id, app(ShippingDoctor::class)->run());
+final class BrokenDoctorProvider implements ProvidesDoctorChecks
+{
+    public function __construct()
+    {
+        throw new RuntimeException('sk-synthetic-secret-123');
+    }
 
-    expect($ids)->toContain('tagged.provider');
+    public function doctorChecks(): array
+    {
+        return [];
+    }
+}
+
+function containerDoctorIds(): array
+{
+    return array_map(static fn (DoctorCheck $check): string => $check->id, app(ShippingDoctor::class)->run());
+}
+
+it('resolves the doctor from the container with the registered providers', function (): void {
+    app(DoctorCheckProviders::class)->add(HealthyDoctorProvider::class);
+
+    expect(containerDoctorIds())->toContain('healthy.provider');
 });
 
-it('resolves the doctor with no tagged providers', function (): void {
+it('resolves the doctor with no registered providers', function (): void {
     expect(app(ShippingDoctor::class)->run())->not->toBeEmpty();
 });
 
-it('reports a tagged provider that fails to resolve instead of crashing the doctor', function (): void {
-    $this->app->bind('test.broken-provider', fn (): ProvidesDoctorChecks => throw new RuntimeException('no binding'));
-    $this->app->tag(['test.broken-provider'], ShippingDoctor::CHECKS_TAG);
+it('reports a provider that fails to build and still runs the next one', function (): void {
+    $providers = app(DoctorCheckProviders::class);
+    $providers->add(BrokenDoctorProvider::class);
+    $providers->add(HealthyDoctorProvider::class);
 
     $checks = app(ShippingDoctor::class)->run();
-    $error = array_values(array_filter($checks, static fn (DoctorCheck $check): bool => $check->id === 'core.doctor_provider.unresolved'));
+    $broken = array_values(array_filter($checks, static fn (DoctorCheck $check): bool => $check->id === 'core.doctor_provider.BrokenDoctorProvider'));
 
-    expect($error)->toHaveCount(1)
-        ->and($error[0]->passed)->toBeFalse()
-        ->and($error[0]->severity)->toBe(DoctorSeverity::Error)
-        ->and($error[0]->message)->toContain('RuntimeException')->and($error[0]->message)->not->toContain('no binding')
-        ->and(array_map(static fn (DoctorCheck $check): string => $check->id, $checks))->toContain('core.column');
+    expect($broken)->toHaveCount(1)
+        ->and($broken[0]->passed)->toBeFalse()
+        ->and($broken[0]->severity)->toBe(DoctorSeverity::Error)
+        ->and($broken[0]->message)->toContain('RuntimeException')->not->toContain('sk-synthetic-secret-123')
+        ->and(containerDoctorIds())->toContain('healthy.provider');
+});
+
+it('registers each provider class once', function (): void {
+    $providers = app(DoctorCheckProviders::class);
+    $providers->add(HealthyDoctorProvider::class);
+    $providers->add(HealthyDoctorProvider::class);
+
+    expect($providers->classes())->toBe([HealthyDoctorProvider::class]);
 });

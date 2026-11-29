@@ -8,6 +8,7 @@ use App\Models\Order;
 use Core45\Shipping\Console\ExpireReturnsCommand;
 use Core45\Shipping\Console\ShippingDoctorCommand;
 use Core45\Shipping\Contracts\ResolvesOrderShipmentLines;
+use Core45\Shipping\Doctor\DoctorCheckProviders;
 use Core45\Shipping\Doctor\ShippingDoctor;
 use Core45\Shipping\Events\ShipmentStatusChanged;
 use Core45\Shipping\Listeners\SyncOrderStatusFromShipment;
@@ -31,11 +32,12 @@ final class ShippingCoreServiceProvider extends ServiceProvider
         // register() would build a throwaway instance and the handler would vanish.
         $this->app->singleton(ShippingHandlerRegistry::class);
 
-        // Carrier packages tag ProvidesDoctorChecks sources with ShippingDoctor::CHECKS_TAG.
+        // Carrier packages register ProvidesDoctorChecks classes with DoctorCheckProviders::add() from boot().
+        $this->app->singleton(DoctorCheckProviders::class);
         $this->app->bind(ShippingDoctor::class, fn ($app): ShippingDoctor => new ShippingDoctor(
             $app->make(ShippingHandlerRegistry::class),
             null,
-            $app->tagged(ShippingDoctor::CHECKS_TAG),
+            $app->make(DoctorCheckProviders::class)->classes(),
         ));
 
         // A host whose order data has another shape binds its own resolver.

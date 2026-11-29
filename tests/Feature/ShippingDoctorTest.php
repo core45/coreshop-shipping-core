@@ -159,7 +159,8 @@ it('reports a database failure as core.database instead of throwing', function (
         config(['database.default' => $original]);
     }
 
-    expect($check->passed)->toBeFalse()->and($check->severity)->toBe(DoctorSeverity::Error)->and($check->fix)->not->toBeNull();
+    expect($check->passed)->toBeFalse()->and($check->severity)->toBe(DoctorSeverity::Error)->and($check->fix)->not->toBeNull()
+        ->and($check->message)->toMatch('/\(\w+, code [^)]*\)\.$/');
 });
 
 it('reports a handler returning invalid diagnose output', function (): void {

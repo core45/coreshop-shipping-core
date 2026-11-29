@@ -4,15 +4,12 @@ declare(strict_types=1);
 
 namespace Core45\Shipping\Doctor;
 
-use ArrayIterator;
 use Core45\Shipping\Contracts\Capabilities\QuotesShippingPrices;
 use Core45\Shipping\Contracts\ProvidesDoctorChecks;
 use Core45\Shipping\OnDeliveryPaymentMap;
 use Core45\Shipping\ShippingHandlerRegistry;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Iterator;
-use IteratorAggregate;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
@@ -20,13 +17,11 @@ use Throwable;
 use UnexpectedValueException;
 
 /**
- * Builds the checks shown by shipping:doctor: the core checks first, then the tagged
+ * Builds the checks shown by shipping:doctor: the core checks first, then the registered
  * ProvidesDoctorChecks sources, then each registered handler's diagnose() in registration order.
  */
 final readonly class ShippingDoctor
 {
-    public const string CHECKS_TAG = 'coreshop-shipping.doctor-checks';
-
     private const string LEGACY_CONSTANT = 'DELIVERY_POINT_SHIPPING_ID';
 
     private const string INSTALL_ADOPTION = 'Host adoption';
@@ -38,7 +33,7 @@ final readonly class ShippingDoctor
 
     /**
      * @param  string|null  $legacyScanPath  Directory scanned for the legacy constant; defaults to base_path('app').
-     * @param  iterable<ProvidesDoctorChecks>  $checkProviders  Sources tagged with CHECKS_TAG; they run without any handler registered.
+     * @param  iterable<class-string<ProvidesDoctorChecks>|ProvidesDoctorChecks>  $checkProviders  Registered provider classes (or instances); they run without any handler registered.
      */
     public function __construct(
         private ShippingHandlerRegistry $registry,
@@ -58,7 +53,7 @@ final readonly class ShippingDoctor
                 id: 'core.database',
                 passed: false,
                 severity: DoctorSeverity::Error,
-                message: 'The database could not be queried: '.$this->describe($exception),
+                message: 'The database could not be queried ('.class_basename($exception).', code '.$exception->getCode().').',
                 fix: 'Check the database connection (DB_* in .env) and run php artisan migrate.',
                 installSection: 'Migrations',
             )];
@@ -151,57 +146,38 @@ final readonly class ShippingDoctor
     }
 
     /**
-     * Checks of the tagged providers. The tagged list is a lazy generator, so resolving a
-     * provider can throw while advancing it: each advance is guarded, and a provider that
-     * cannot be built yields one error check instead of crashing the doctor. A generator
-     * that threw is finished, so providers after the broken one are not run.
+     * Checks of the registered providers. Each class is resolved and run in its own
+     * try/catch, so a broken provider yields one error check and the later ones still run.
      *
      * @return list<DoctorCheck>
      */
     private function providerChecks(): array
     {
-        $iterator = match (true) {
-            $this->checkProviders instanceof Iterator => $this->checkProviders,
-            $this->checkProviders instanceof IteratorAggregate => $this->checkProviders->getIterator(),
-            default => new ArrayIterator((array) $this->checkProviders),
-        };
-        /** @var Iterator<mixed, ProvidesDoctorChecks> $iterator */
         $checks = [];
-        $started = false;
 
-        while (true) {
+        foreach ($this->checkProviders as $entry) {
+            $name = class_basename($entry);
+
             try {
-                $started ? $iterator->next() : $iterator->rewind();
-                $started = true;
+                $provider = is_string($entry) ? app()->make($entry) : $entry;
 
-                if (!$iterator->valid()) {
-                    return $checks;
+                if (!$provider instanceof ProvidesDoctorChecks) {
+                    throw new UnexpectedValueException($name.' does not implement ProvidesDoctorChecks');
                 }
 
-                $provider = $iterator->current();
-            } catch (Throwable $exception) {
-                $checks[] = new DoctorCheck(
-                    id: 'core.doctor_provider.unresolved',
-                    passed: false,
-                    severity: DoctorSeverity::Error,
-                    message: 'A tagged doctor check provider could not be resolved ('.class_basename($exception).').',
-                    fix: 'Fix the container binding of the provider tagged '.self::CHECKS_TAG.'.',
-                );
-
-                return $checks;
-            }
-
-            try {
                 array_push($checks, ...$this->validatedChecks($provider->doctorChecks(), 'doctorChecks()'));
             } catch (Throwable $exception) {
                 $checks[] = new DoctorCheck(
-                    id: 'core.doctor_provider.'.class_basename($provider),
+                    id: 'core.doctor_provider.'.$name,
                     passed: false,
                     severity: DoctorSeverity::Error,
-                    message: 'Doctor check provider '.class_basename($provider).' threw '.class_basename($exception).'.',
+                    message: "Doctor check provider {$name} failed (".class_basename($exception).').',
+                    fix: 'Fix the provider class registered with DoctorCheckProviders::add().',
                 );
             }
         }
+
+        return $checks;
     }
 
     /**
@@ -227,11 +203,6 @@ final readonly class ShippingDoctor
             fix: 'Check the carrier credentials and connection; until it answers, checkout falls back to the zone rates.',
             installSection: 'Live prices',
         );
-    }
-
-    private function describe(Throwable $exception): string
-    {
-        return class_basename($exception).': '.mb_substr($exception->getMessage(), 0, 300);
     }
 
     /**
