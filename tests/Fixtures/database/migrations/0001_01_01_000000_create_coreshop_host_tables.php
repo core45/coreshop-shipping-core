@@ -70,6 +70,28 @@ return new class extends Migration
             $table->unique(['shipping_id', 'locale']);
         });
 
+        Schema::create('shipping_zones', static function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('key', 50)->nullable()->unique();
+            $table->boolean('active')->default(true)->index();
+            $table->boolean('is_servable')->default(true);
+            $table->boolean('is_fallback')->default(false);
+            $table->string('redirect_url')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('shipping_zone_rates', static function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('shipping_id')->constrained('shippings')->cascadeOnDelete();
+            $table->foreignId('shipping_zone_id')->constrained('shipping_zones')->cascadeOnDelete();
+            $table->unsignedInteger('price');
+            $table->string('free_shipping_policy', 50)->default('inherit');
+            $table->unsignedInteger('free_shipping_from')->nullable();
+            $table->timestamps();
+            $table->unique(['shipping_id', 'shipping_zone_id'], 'shipping_zone_rates_shipping_zone_unique');
+        });
+
         Schema::create('products', static function (Blueprint $table): void {
             $table->id();
             $table->string('name')->nullable();
