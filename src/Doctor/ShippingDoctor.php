@@ -42,7 +42,7 @@ final readonly class ShippingDoctor
     public function run(): array
     {
         try {
-            $databaseChecks = [$this->columnCheck(), $this->handlersRegisteredCheck(), $this->shipmentsTablesCheck()];
+            $databaseChecks = [$this->columnCheck(), $this->handlersRegisteredCheck(), $this->shipmentsTablesCheck(), $this->orderItemsLineKeyCheck()];
         } catch (Throwable $exception) {
             $databaseChecks = [new DoctorCheck(
                 id: 'core.database',
@@ -161,6 +161,29 @@ final readonly class ShippingDoctor
             file: 'database/migrations',
             anchor: 'create_shipments_table',
             fix: 'Run php artisan migrate (shipping-core loads its migrations automatically).',
+            installSection: 'Migrations',
+        );
+    }
+
+    /**
+     * order_items.shipment_line_key: the shipment line each order item travels on. Without it
+     * ShipmentService cannot split an order's cash on delivery per parcel and keeps the old rule
+     * (the first collecting parcel collects the whole total), so this is a warning only.
+     */
+    private function orderItemsLineKeyCheck(): DoctorCheck
+    {
+        if (Schema::hasTable('order_items') && Schema::hasColumn('order_items', 'shipment_line_key')) {
+            return new DoctorCheck('core.order_items_line_key', true, DoctorSeverity::Warning, 'The order_items.shipment_line_key column exists.');
+        }
+
+        return new DoctorCheck(
+            id: 'core.order_items_line_key',
+            passed: false,
+            severity: DoctorSeverity::Warning,
+            message: 'The order_items.shipment_line_key column does not exist. Cash on delivery for multi-parcel orders falls back to the first parcel.',
+            file: 'database/migrations',
+            anchor: 'add_shipment_line_key_to_order_items_table',
+            fix: 'Run php artisan migrate (shipping-core loads its migration automatically), then make the host OrderCreator write the key (INSTALL.md, Host adoption, Pair 12).',
             installSection: 'Migrations',
         );
     }

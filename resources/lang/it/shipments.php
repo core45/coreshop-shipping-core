@@ -40,6 +40,7 @@ return [
         'cod_amount_help' => 'Lasciare vuoto per un ordine già pagato.',
         'cod_amount_max' => 'Importo massimo: :max.',
         'cod_amount_collects_nothing' => 'Un altro pacco porta il contrassegno di questo ordine (il pacco dell\'intero ordine, se non è ancora stato creato), quindi questo pacco non riscuote nulla e la sua merce viaggia non pagata finché l\'altro pacco non viene ritirato. Inserisci un importo per suddividere il totale.',
+        'cod_amount_share_taken' => 'Gli altri pacchi di questo ordine riscuotono già l\'intero contrassegno, quindi per questo pacco non viene proposto alcun importo, anche se la sua quota è di :share.',
         'insurance_amount' => 'Assicurazione',
         'checked_no_existing_return' => 'Ho controllato il pannello di :carrier e non c\'è alcun reso per questo ordine',
         'existing_return_id' => 'Id del reso dal pannello di :carrier',

@@ -40,6 +40,7 @@ return [
         'cod_amount_help' => 'Leave empty for a prepaid order.',
         'cod_amount_max' => 'Highest amount: :max.',
         'cod_amount_collects_nothing' => 'Another parcel carries this order\'s cash on delivery (the whole-order parcel, if it is not created yet), so this parcel collects nothing and its goods ship unpaid unless that parcel is collected. Enter an amount to split the total.',
+        'cod_amount_share_taken' => 'The other parcels of this order already collect its whole cash on delivery, so no amount is proposed for this parcel, although its share is :share.',
         'insurance_amount' => 'Insurance',
         'checked_no_existing_return' => 'I checked the :carrier panel and there is no return for this order',
         'existing_return_id' => 'Return id from the :carrier panel',

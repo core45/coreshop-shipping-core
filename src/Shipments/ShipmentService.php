@@ -6,6 +6,7 @@ namespace Core45\Shipping\Shipments;
 
 use App\Models\Currency;
 use App\Models\Order;
+use App\Models\OrderItem;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Core45\Shipping\Contracts\Capabilities\AdoptsExistingShipments;
@@ -72,6 +73,13 @@ final readonly class ShipmentService
     /** meta key of a return: when the carrier's return expires (ISO 8601), from ReturnResult::$expiresAt. */
     public const string RETURN_EXPIRES_AT = 'return_expires_at';
 
+    /**
+     * Pseudo line key of the order items that ship on no line (virtual products, order items
+     * without a shipment_line_key) in the cash on delivery split; their value goes to the
+     * carrier line (cashOnDeliveryShare()).
+     */
+    public const string UNASSIGNED_LINE_KEY = '_unassigned';
+
     public function __construct(
         private ShippingHandlerRegistry $registry,
         private ResolvesOrderShipmentLines $lines,
@@ -128,15 +136,21 @@ final readonly class ShipmentService
      *
      * Only for a line that collects on delivery (collectsOnDelivery()), and none while a parcel
      * collects in another currency (hasCashOnDeliveryInOtherCurrency()). The order total is
-     * shared by all its parcels, so two parcels never both default to the full price: the whole
-     * remainder (remainingCashOnDelivery()) goes to the first collecting parcel. A separate line
-     * gets nothing while the bulk line collects on delivery, can be shipped and has never had a
-     * shipment (the bulk parcel will carry the order's cash); once the bulk line was shipped,
-     * even if that parcel was cancelled or failed since, it gets what is left. A later parcel
-     * therefore usually gets null, and the admin panel warns that it collects nothing.
+     * shared by all its parcels, so two parcels never both default to the full price.
      *
-     * The total is not split per line: the order items record no cart key, so they cannot be
-     * mapped to the lines, and their prices are before the order's discounts.
+     * An order whose items record their shipment line (order_items.shipment_line_key, written by
+     * the host OrderCreator) is split per line (cashOnDeliveryShare()): each collecting parcel
+     * proposes its own share, capped at what is left to collect (remainingCashOnDelivery()), and
+     * the last collecting parcel still to be created proposes everything that is left, so the
+     * parcels together collect the order total even when an admin changed an earlier amount. A
+     * cancelled or failed parcel no longer holds its line, so its share is proposed again.
+     *
+     * An older order (no item has a line key) keeps the rule from before the split: the whole
+     * remainder goes to the first collecting parcel. A separate line gets nothing while the bulk
+     * line collects on delivery, can be shipped and has never had a shipment (the bulk parcel
+     * will carry the order's cash); once the bulk line was shipped, even if that parcel was
+     * cancelled or failed since, it gets what is left. A later parcel therefore usually gets
+     * null, and the admin panel warns that it collects nothing.
      */
     public function suggestedCashOnDelivery(Order $order, OrderShipmentLine $line): ?int
     {
@@ -144,6 +158,55 @@ final readonly class ShipmentService
             return null;
         }
 
+        $shares = $this->cashOnDeliveryShares($order);
+
+        if ($shares === null) {
+            return $this->unsplitSuggestedCashOnDelivery($order, $line);
+        }
+
+        $remaining = $this->remainingCashOnDelivery($order);
+        $othersPending = array_any(
+            $this->collectingLines($order),
+            fn (OrderShipmentLine $other): bool => $other->key !== $line->key && !$this->hasActiveShipment($order, $other->key),
+        );
+        $amount = $othersPending ? min($shares[$line->key] ?? 0, $remaining) : $remaining;
+
+        return $amount > 0 ? $amount : null;
+    }
+
+    /**
+     * Whether the order's cash on delivery is split per shipment line: at least one of its
+     * items records the line that carries it (order_items.shipment_line_key). False for orders
+     * placed before the host wrote the key, and on a shop without the column.
+     */
+    public function splitsCashOnDeliveryByLine(Order $order): bool
+    {
+        return $this->lineWeights($order) !== null;
+    }
+
+    /**
+     * $line's own share of the order's cash on delivery, minor units of the order currency; null
+     * when the order is not split per line (splitsCashOnDeliveryByLine()) or the line does not
+     * collect on delivery.
+     *
+     * The payable total (payableCashOnDelivery(), after the voucher and points discounts) is
+     * split by the gross value of the items (goods and shipping) each line carries, largest
+     * remainder first, so the shares add up to the total to the minor unit. Ties in the leftover
+     * minor units go to the bulk line, then in line order. The value of items no collecting line
+     * carries (virtual products, a line that does not collect, a line without a shipment
+     * handler) goes to the carrier line: the bulk line when it collects, else the first
+     * collecting line. No goods ship unpaid.
+     */
+    public function cashOnDeliveryShare(Order $order, OrderShipmentLine $line): ?int
+    {
+        return $this->cashOnDeliveryShares($order)[$line->key] ?? null;
+    }
+
+    /**
+     * The rule for orders that are not split per line (see suggestedCashOnDelivery()).
+     */
+    private function unsplitSuggestedCashOnDelivery(Order $order, OrderShipmentLine $line): ?int
+    {
         if (!$line->isBulk()) {
             foreach ($this->lines->lines($order) as $other) {
                 if ($other->isBulk()
@@ -158,6 +221,139 @@ final readonly class ShipmentService
         $remaining = $this->remainingCashOnDelivery($order);
 
         return $remaining > 0 ? $remaining : null;
+    }
+
+    /**
+     * Shippable lines that collect on delivery, in line order.
+     *
+     * @return list<OrderShipmentLine>
+     */
+    private function collectingLines(Order $order): array
+    {
+        return array_values(array_filter(
+            $this->shippableLines($order),
+            fn (OrderShipmentLine $line): bool => $this->collectsOnDelivery($order, $line),
+        ));
+    }
+
+    /**
+     * Each collecting line's share (cashOnDeliveryShare()); null when the order is not split.
+     *
+     * @return array<string, int>|null line key => minor units
+     */
+    private function cashOnDeliveryShares(Order $order): ?array
+    {
+        $weights = $this->lineWeights($order);
+
+        if ($weights === null) {
+            return null;
+        }
+
+        $collecting = $this->collectingLines($order);
+
+        if ($collecting === []) {
+            return [];
+        }
+
+        $lineOrder = array_map(static fn (OrderShipmentLine $line): string => $line->key, $this->lines->lines($order));
+        $split = self::largestRemainder($this->payableCashOnDelivery($order), $weights, $lineOrder);
+        $carrier = array_any($collecting, static fn (OrderShipmentLine $line): bool => $line->isBulk())
+            ? OrderShipmentLine::BULK
+            : $collecting[0]->key;
+
+        $shares = [];
+
+        foreach ($collecting as $line) {
+            $shares[$line->key] = $split[$line->key] ?? 0;
+        }
+
+        foreach ($split as $key => $amount) {
+            if (!array_key_exists($key, $shares)) {
+                $shares[$carrier] += $amount;
+            }
+        }
+
+        return $shares;
+    }
+
+    /**
+     * Gross value (unit gross price times quantity, main currency minor units) of the order's
+     * items per shipment line key; items without a key are summed under UNASSIGNED_LINE_KEY.
+     * Null when no item has a key (an order placed before the key was written) or the shop has
+     * no order_items.shipment_line_key column: the attribute is read raw, so a missing column is
+     * a null key, never an error.
+     *
+     * @return array<string, int>|null
+     */
+    private function lineWeights(Order $order): ?array
+    {
+        $weights = [];
+        $keyed = false;
+
+        foreach (OrderItem::query()->where('order_id', $order->getKey())->orderBy('id')->get() as $item) {
+            $key = $item->getAttributes()['shipment_line_key'] ?? null;
+            $key = is_string($key) && $key !== '' ? $key : null;
+            $keyed = $keyed || $key !== null;
+            $key ??= self::UNASSIGNED_LINE_KEY;
+            $weights[$key] = ($weights[$key] ?? 0) + max(0, $item->gross_price * (int) $item->quantity);
+        }
+
+        return $keyed ? $weights : null;
+    }
+
+    /**
+     * Splits $total over $weights in proportion, in whole minor units that add up to $total:
+     * each key gets the floor of its exact share, and the minor units left over go one each to
+     * the keys with the largest fractional part. Ties: the bulk line first, then the order of
+     * $lineOrder, then the key. With no weight at all, everything is under UNASSIGNED_LINE_KEY.
+     *
+     * @param  array<string, int>  $weights
+     * @param  list<string>  $lineOrder
+     * @return array<string, int>
+     */
+    private static function largestRemainder(int $total, array $weights, array $lineOrder): array
+    {
+        $sum = array_sum($weights);
+
+        if ($total <= 0 || $sum <= 0) {
+            return [self::UNASSIGNED_LINE_KEY => max(0, $total)];
+        }
+
+        // Keep $total * $weight inside an int: scale the weights down for a huge order (the
+        // split stays proportional to within one part in $total).
+        if ($sum > intdiv(PHP_INT_MAX, $total)) {
+            $factor = intdiv($sum, intdiv(PHP_INT_MAX, $total)) + 1;
+            $weights = array_map(static fn (int $weight): int => intdiv($weight, $factor), $weights);
+            $sum = array_sum($weights);
+
+            if ($sum <= 0) {
+                return [self::UNASSIGNED_LINE_KEY => $total];
+            }
+        }
+
+        $shares = [];
+        $fractions = [];
+
+        foreach ($weights as $key => $weight) {
+            $key = (string) $key;
+            $shares[$key] = intdiv($total * $weight, $sum);
+            $fractions[$key] = ($total * $weight) % $sum;
+        }
+
+        $rank = array_flip($lineOrder);
+        $keys = array_map(strval(...), array_keys($fractions));
+        usort($keys, static fn (string $a, string $b): int => ($fractions[$b] <=> $fractions[$a])
+            ?: (($a === OrderShipmentLine::BULK ? 0 : 1) <=> ($b === OrderShipmentLine::BULK ? 0 : 1))
+            ?: (($rank[$a] ?? PHP_INT_MAX) <=> ($rank[$b] ?? PHP_INT_MAX))
+            ?: strcmp($a, $b));
+
+        $left = $total - array_sum($shares);
+
+        foreach (array_slice($keys, 0, $left) as $key) {
+            $shares[$key]++;
+        }
+
+        return $shares;
     }
 
     /**

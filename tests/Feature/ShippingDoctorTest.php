@@ -12,6 +12,7 @@ use Core45\Shipping\Doctor\ShippingDoctor;
 use Core45\Shipping\ShippingHandlerRegistry;
 use Core45\Shipping\Tests\Support\FakeShippingHandler;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 
 uses(RefreshDatabase::class);
 
@@ -360,4 +361,26 @@ it('exits 1 with an error failure and prints human lines', function (): void {
         ->assertExitCode(1);
 
     $this->artisan('shipping:doctor', ['--json' => true])->assertExitCode(1);
+});
+
+it('passes the order items line key check when the column exists', function (): void {
+    expect(doctorCheck('core.order_items_line_key')->passed)->toBeTrue();
+});
+
+it('only warns when order items cannot record their shipment line, pointing at an existing INSTALL.md section', function (): void {
+    Schema::table('order_items', function ($table): void {
+        $table->dropColumn('shipment_line_key');
+    });
+
+    $check = doctorCheck('core.order_items_line_key');
+    $headings = array_map(
+        static fn (string $line): string => trim(substr($line, 3)),
+        array_filter(file(__DIR__.'/../../INSTALL.md', FILE_IGNORE_NEW_LINES) ?: [], static fn (string $line): bool => str_starts_with($line, '## ')),
+    );
+
+    expect($check->passed)->toBeFalse()
+        ->and($check->severity)->toBe(DoctorSeverity::Warning)
+        ->and($check->message)->toContain('Cash on delivery for multi-parcel orders falls back to the first parcel')
+        ->and($headings)->toContain($check->installSection)
+        ->and(ShippingDoctor::isOk(app(ShippingDoctor::class)->run()))->toBeTrue();
 });

@@ -40,6 +40,7 @@ return [
         'cod_amount_help' => 'Zostaw puste dla zamówienia opłaconego z góry.',
         'cod_amount_max' => 'Maksymalna kwota: :max.',
         'cod_amount_collects_nothing' => 'Pobranie za to zamówienie niesie inna paczka (paczka z całym zamówieniem, jeśli jeszcze jej nie utworzono), więc ta paczka nic nie pobiera, a jej towar jedzie nieopłacony, dopóki tamta paczka nie zostanie odebrana. Wpisz kwotę, aby podzielić należność.',
+        'cod_amount_share_taken' => 'Pozostałe paczki tego zamówienia pobierają już całą należność, więc dla tej paczki nie proponuje się żadnej kwoty, choć jej udział wynosi :share.',
         'insurance_amount' => 'Ubezpieczenie',
         'checked_no_existing_return' => 'Sprawdziłem panel :carrier i nie ma w nim zwrotu dla tego zamówienia',
         'existing_return_id' => 'Identyfikator zwrotu z panelu :carrier',

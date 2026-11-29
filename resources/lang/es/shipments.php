@@ -40,6 +40,7 @@ return [
         'cod_amount_help' => 'Déjelo vacío si el pedido está pagado por adelantado.',
         'cod_amount_max' => 'Importe máximo: :max.',
         'cod_amount_collects_nothing' => 'Otro paquete lleva el contra reembolso de este pedido (el paquete del pedido completo, si aún no se ha creado), así que este paquete no cobra nada y su mercancía viaja sin pagar mientras no se cobre aquel. Introduce un importe para repartir el total.',
+        'cod_amount_share_taken' => 'Los demás paquetes de este pedido ya cobran todo el contra reembolso, así que no se propone ningún importe para este paquete, aunque su parte es de :share.',
         'insurance_amount' => 'Seguro',
         'checked_no_existing_return' => 'He comprobado el panel de :carrier y no hay ninguna devolución para este pedido',
         'existing_return_id' => 'Id. de la devolución en el panel de :carrier',

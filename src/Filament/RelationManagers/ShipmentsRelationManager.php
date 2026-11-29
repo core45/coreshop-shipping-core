@@ -570,13 +570,23 @@ final class ShipmentsRelationManager extends RelationManager
         $order = $this->order();
         $line = is_string($lineKey) && $lineKey !== '' ? $this->shipments()->line($order, $lineKey) : null;
 
-        // The whole remainder goes to the first collecting parcel (suggestedCashOnDelivery()),
-        // so a later one is proposed nothing: say that its goods then ship unpaid.
+        // A parcel that collects on delivery but is proposed nothing (suggestedCashOnDelivery()):
+        // say that its goods then ship unpaid. On an order split per line that happens only when
+        // earlier parcels already took this parcel's share; on an older order the whole
+        // remainder goes to the first collecting parcel, so every later one is proposed nothing.
         if ($line instanceof OrderShipmentLine
             && $this->shipments()->collectsOnDelivery($order, $line)
             && !$this->shipments()->hasCashOnDeliveryInOtherCurrency($order)
             && $this->shipments()->suggestedCashOnDelivery($order, $line) === null) {
-            $help .= ' '.__('coreshop-shipping::shipments.fields.cod_amount_collects_nothing');
+            $share = $this->shipments()->cashOnDeliveryShare($order, $line);
+
+            if (!$this->shipments()->splitsCashOnDeliveryByLine($order)) {
+                $help .= ' '.__('coreshop-shipping::shipments.fields.cod_amount_collects_nothing');
+            } elseif ($share !== null && $share > 0) {
+                $help .= ' '.__('coreshop-shipping::shipments.fields.cod_amount_share_taken', [
+                    'share' => ShipmentService::money($share, $this->shipments()->currency($order)),
+                ]);
+            }
         }
 
         $handler = $this->lineHandler($lineKey);
@@ -651,9 +661,11 @@ final class ShipmentsRelationManager extends RelationManager
 
     /**
      * The warning on an outbound parcel that holds its line (Returned ones aside) and collects
-     * nothing although the customer pays its line on delivery: the order's cash on delivery
-     * goes whole to the first collecting parcel, so the goods of a later one ship unpaid unless
-     * that parcel is collected. Null for every other parcel.
+     * nothing although the customer pays its line on delivery, so its goods ship unpaid unless
+     * another parcel collects for them. On an order split per line
+     * (ShipmentService::splitsCashOnDeliveryByLine()) only a parcel whose own share is above
+     * zero is flagged; on an older order the cash on delivery goes whole to the first collecting
+     * parcel, so every later one is flagged. Null for every other parcel.
      */
     private function collectsNothingWarning(Shipment $record): ?string
     {
@@ -668,6 +680,10 @@ final class ShipmentsRelationManager extends RelationManager
         $line = $this->shipments()->line($order, (string) $record->line_key);
 
         if (!$line instanceof OrderShipmentLine || !$this->shipments()->collectsOnDelivery($order, $line)) {
+            return null;
+        }
+
+        if ($this->shipments()->splitsCashOnDeliveryByLine($order) && ($this->shipments()->cashOnDeliveryShare($order, $line) ?? 0) <= 0) {
             return null;
         }
 

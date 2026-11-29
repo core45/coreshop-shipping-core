@@ -100,7 +100,7 @@ Expect: no error. The skill file appears under `.claude/skills/coreshop-shipping
 
 ## Migrations
 
-The package loads its own migrations. You never publish them. They add the nullable `shippings.handler` string column with an index, and the tables `shipments` and `shipment_events`.
+The package loads its own migrations. You never publish them. They add the nullable `shippings.handler` string column with an index, the tables `shipments` and `shipment_events`, and the nullable `order_items.shipment_line_key` string column (the shipment line each order item travels on; see Pair 12).
 
 1. Show what would run:
 
@@ -117,7 +117,7 @@ Expect: `--pretend` prints each pending migration as a header line (the migratio
   ⇂ drop table if exists `geo_score_snapshots`
 ```
 
-The three package migrations are `add_handler_to_shippings_table`, `create_shipments_table` and `create_shipment_events_table`. Other pending migrations of the shop may also be listed. Read the header lines first. A `drop` or `rename` statement under a header that is **not** one of the three: the migration is not from this package. Stop and ask the owner before step 3, because `php artisan migrate` runs every pending migration, not only these three (in the example above it would drop `geo_score_snapshots`). To list only the statements that destroy data, with their headers:
+The four package migrations are `add_handler_to_shippings_table`, `create_shipments_table`, `create_shipment_events_table` and `add_shipment_line_key_to_order_items_table`. Other pending migrations of the shop may also be listed. Read the header lines first. A `drop` or `rename` statement under a header that is **not** one of the four: the migration is not from this package. Stop and ask the owner before step 3, because `php artisan migrate` runs every pending migration, not only these four (in the example above it would drop `geo_score_snapshots`). To list only the statements that destroy data, with their headers:
 
 ```bash
 php artisan migrate --pretend | grep -iE '^\s+[0-9]{4}_[0-9]{2}_[0-9]{2}_|drop |rename '
@@ -130,7 +130,7 @@ php artisan migrate --pretend | grep -iE '^\s+[0-9]{4}_[0-9]{2}_[0-9]{2}_|drop |
 php artisan migrate
 ```
 
-Expect: a line ending in `DONE` for each pending migration, including the three of this package. The handler migration is guarded with `Schema::hasColumn`, so it is safe on a shop that already has the column.
+Expect: a line ending in `DONE` for each pending migration, including the four of this package. The handler and line key migrations are guarded with `Schema::hasColumn`, so they are safe on a shop that already has the column.
 
 4. Check:
 
@@ -138,7 +138,7 @@ Expect: a line ending in `DONE` for each pending migration, including the three 
 php artisan shipping:doctor
 ```
 
-Expect: `[PASS] core.column` and `[PASS] core.shipments_tables`. Doctor does not bind any shipping row to a handler. A carrier package does that (for InPost: `php artisan inpost:install`).
+Expect: `[PASS] core.column`, `[PASS] core.shipments_tables` and `[PASS] core.order_items_line_key` (a warning only when it fails: cash on delivery for multi-parcel orders then falls back to the first parcel). Doctor does not bind any shipping row to a handler. A carrier package does that (for InPost: `php artisan inpost:install`).
 
 Doctor output shape (text mode, one block per check):
 
@@ -424,10 +424,41 @@ Change: the admin's shipping select on an order lists only rows whose handler is
 
 Accept: `grep -rn "hasAvailableHandler" app/Filament` has a hit in the file that lists shipping rows on the order form (find it with `grep -rn "Shipping::query()" app/Filament`).
 
-### Pair 12: the adoption marker (doctor id: host.adoption.marker)
+### Pair 12: order items record their shipment line (host test)
+
+Anchor: `class OrderCreator` (find it with `grep -rln "class OrderCreator" app`), the places that create `OrderItem` rows for products, shipping lines and rewards.
+Change: write `order_items.shipment_line_key` on every order item, so the order's cash on delivery is split per parcel (`ShipmentService::cashOnDeliveryShare()`). The key must equal the line key `OrderDataShipmentLines::lines()` gives the parcel:
+
+- a product in the bulk parcel, a physical reward and the bulk shipping item: `'bulk'` (`OrderShipmentLine::BULK`);
+- a separately shipped product and its own shipping item: the product's cart key (the key of `data['delivery_points']` for a separate locker line);
+- a virtual product or reward: `null`.
+
+```php
+private function productShipmentLineKey(CartItemData $item, ShippingQuote $quote): ?string
+{
+    if ($item->isVirtual) {
+        return null;
+    }
+
+    if (in_array($item->cartKey, array_map(strval(...), $quote->separateKeys), true)) {
+        return $item->cartKey;
+    }
+
+    return in_array($item->cartKey, array_map(strval(...), $quote->bulkKeys), true) ? OrderShipmentLine::BULK : null;
+}
+
+// shipping item of a quote line
+$orderItem->shipment_line_key = $isBulk ? OrderShipmentLine::BULK : $line->cartKey;
+```
+
+Add `@property string|null $shipment_line_key` to the `OrderItem` model (and the column to `$fillable` if the model uses it). Orders placed before this pair have no keys: they keep the old rule (the first collecting parcel collects the whole total) and the admin panel keeps its "collects nothing" warning on them.
+
+Accept: a host test places an order with a bulk product, a separately shipped product, a physical reward and a virtual product, and asserts that every product and shipping order item stores the key above, and that the keys of the shipping items equal the keys of `app(ResolvesOrderShipmentLines::class)->lines($order)` for the lines that ship with a handler (this shop: `php artisan test --compact tests/Feature/Shipping/OrderCreatorShippingLinesTest.php`).
+
+### Pair 13: the adoption marker (doctor id: host.adoption.marker)
 
 Anchor: `'adopted'` in `config/coreshop-shipping.php`
-Change: set the value to the contract version doctor names in its message (now `1`). Do this last, after pairs 1 to 11 pass the host tests.
+Change: set the value to the contract version doctor names in its message (now `1`). Do this last, after pairs 1 to 12 pass the host tests.
 
 ```php
 'adopted' => 1,
@@ -476,9 +507,9 @@ Rules:
 - Only a line whose handler's on-delivery method (`payment_rules.on_delivery_by_handler`) equals the order's payment method collects, and only for an unpaid order (`ShipmentService::collectsOnDelivery(Order, OrderShipmentLine)`). A cash on delivery amount above zero is refused (create, retry, adopt) for a line that does not collect, for example a paid order.
 - `reservedCashOnDelivery(Order, ?int $exceptShipmentId)` is the COD of the order's outbound parcels that still collect or may: every status except Cancelled and Returned (delivered ones count, a returned parcel collected nothing). A Failed parcel counts only while it carries an unresolved conflicting carrier id (`meta['conflicting_external_id']`, not yet adopted or ignored), because that parcel may be live at the carrier. `remainingCashOnDelivery()` is the order total minus that sum.
 - Only parcels in the order currency are summed. While a parcel in another currency exists (`hasCashOnDeliveryInOtherCurrency()`), cash on delivery is refused.
-- `suggestedCashOnDelivery(Order, OrderShipmentLine)` proposes the Create form default: the whole remainder goes to the first collecting parcel. A separate line gets nothing only while the bulk line collects on delivery, can be shipped and has never shipped (`hasEverShipped()`, any status); once the bulk line has shipped, even if that parcel was cancelled or failed, the separate line gets the remainder. **Breaking for outside callers:** the old signature is gone, pass the order and the line.
+- `suggestedCashOnDelivery(Order, OrderShipmentLine)` proposes the Create form default. **Split per line** when the order's items record their line (`order_items.shipment_line_key`, written by the host `OrderCreator`, see Pair 12; `splitsCashOnDeliveryByLine()`): the payable total (after the voucher and points discounts) is split by the gross value of the goods and shipping each line carries, largest remainder first, so the shares add up to the total to the minor unit (`cashOnDeliveryShare()`). Value no collecting line carries (virtual items, a line that does not collect, a line without a shipment handler) goes to the bulk line when it collects, else to the first collecting line, so no goods ship unpaid. Each parcel proposes its own share, capped at what is left to collect; the last collecting parcel still to be created proposes everything that is left; a cancelled or failed parcel frees its share. **Older orders** (no item has a key) keep the old rule: the whole remainder goes to the first collecting parcel, and a separate line gets nothing only while the bulk line collects on delivery, can be shipped and has never shipped (`hasEverShipped()`, any status); once the bulk line has shipped, even if that parcel was cancelled or failed, the separate line gets the remainder. **Breaking for outside callers:** the old signature is gone, pass the order and the line.
 - create, retry and adopt refuse an amount above what is left, checked under the order's row lock, so two parcels created at once cannot both take the remainder. Adopt rewrites the stored options with what it took over, and retry writes the amount columns (`cod_amount`, `currency`) it sends.
-- **Limitation:** the order total is not split per line, because order items store no cart line. The whole remainder goes on the first collecting parcel, so later collecting parcels default to 0. The shipments table shows a Cash on delivery column with a warning on such a parcel, a heading warning when parcels collect less than the order total, and a warning when parcels not yet delivered still collect on an order that is now paid. The admin can type an amount in the Create form to split the total.
+- **Older orders** (placed before the host wrote `shipment_line_key`, or on a shop without the column; doctor id `core.order_items_line_key` warns): later collecting parcels default to 0. The shipments table shows a Cash on delivery column with a warning on a parcel that collects nothing (on a split order only when the parcel's own share is above 0), a heading warning when parcels collect less than the order total, and a warning when parcels not yet delivered still collect on an order that is now paid. The admin can type an amount in the Create form to split the total.
 - **Checkout:** a cart shipped only to lockers keeps payment hidden until a locker is chosen.
 
 ### Order deletion

@@ -6,9 +6,11 @@ use App\Filament\Resources\Orders\OrderResource;
 use App\Filament\Resources\Orders\Pages\EditOrder;
 use App\Filament\Resources\Orders\Pages\ViewOrder;
 use App\Models\Order;
+use App\Models\OrderItem;
 use Core45\Shipping\Enums\ShipmentStatus;
 use Core45\Shipping\Filament\RelationManagers\ShipmentsRelationManager;
 use Core45\Shipping\Models\Shipment;
+use Core45\Shipping\Shipments\Data\OrderShipmentLine;
 use Core45\Shipping\ShippingHandlerRegistry;
 use Core45\Shipping\Tests\Support\FakeShippingHandler;
 use Core45\Shipping\Tests\Support\ShipmentTesting;
@@ -251,4 +253,82 @@ it('warns when parcels on their way collect cash on delivery although the order 
     shipmentsManager($order)
         ->assertSee(__('coreshop-shipping::shipments.warnings.cod_not_collected', ['amount' => '50,00 PLN']))
         ->assertDontSee('is not assigned to any parcel yet');
+});
+
+/**
+ * An unpaid order of 100,00 PLN paid at the locker whose items record their line: worth $bulk on
+ * the bulk line and $separate on the separate locker line (cash on delivery split per line).
+ */
+function splitCashOnDeliveryOrder(int $bulk, int $separate): Order
+{
+    ShipmentTesting::plnCurrency();
+    config(['coreshop-shipping.payment_rules.on_delivery_by_handler' => ['fake_shipments' => 10]]);
+    $order = ShipmentTesting::lockerOrder(attributes: ['paid' => false, 'payment_method_id' => 10, 'total' => 10000], separateLocker: true);
+
+    foreach ([OrderShipmentLine::BULK => $bulk, ShipmentTesting::CART_KEY => $separate] as $lineKey => $value) {
+        $item = new OrderItem;
+        $item->order_id = $order->id;
+        $item->is_reward = false;
+        $item->itemable_type = 'App\\Models\\Product';
+        $item->item_name = 'Item';
+        $item->currency = 'PLN';
+        $item->quantity = 1;
+        $item->unit_price = $value;
+        $item->tax = 0;
+        $item->shipment_line_key = (string) $lineKey;
+        $item->save();
+    }
+
+    return $order;
+}
+
+it('proposes each parcel of an order split per line its own share', function (): void {
+    $order = splitCashOnDeliveryOrder(bulk: 6000, separate: 4000);
+
+    shipmentsManager($order)
+        ->callAction(TestAction::make('createShipment')->table(), data: ['line_key' => ShipmentTesting::CART_KEY])
+        ->assertHasNoFormErrors();
+    shipmentsManager($order)
+        ->callAction(TestAction::make('createShipment')->table(), data: ['line_key' => 'bulk'])
+        ->assertHasNoFormErrors();
+
+    expect(Shipment::query()->where('line_key', 'bulk')->sole()->cod_amount)->toBe(6000)
+        ->and(Shipment::query()->where('line_key', ShipmentTesting::CART_KEY)->sole()->cod_amount)->toBe(4000);
+
+    shipmentsManager($order)
+        ->assertDontSee(__('coreshop-shipping::shipments.warnings.cod_collects_nothing'))
+        ->assertDontSee('is not assigned to any parcel yet');
+});
+
+it('warns on a parcel of a split order only when it collects nothing although it has a share', function (): void {
+    // The separate line's goods and shipping are free: its share is 0, collecting nothing is right.
+    $free = splitCashOnDeliveryOrder(bulk: 10000, separate: 0);
+    $bulk = Shipment::factory()->for($free)->create(['line_key' => 'bulk', 'cod_amount' => 10000]);
+    $separate = Shipment::factory()->for($free)->create(['line_key' => ShipmentTesting::CART_KEY, 'cod_amount' => null]);
+
+    shipmentsManager($free)
+        ->assertTableColumnDoesNotHaveDescription('cod_amount', __('coreshop-shipping::shipments.warnings.cod_collects_nothing'), $separate)
+        ->assertTableColumnDoesNotHaveDescription('cod_amount', __('coreshop-shipping::shipments.warnings.cod_collects_nothing'), $bulk);
+
+    Shipment::query()->delete();
+    $priced = splitCashOnDeliveryOrder(bulk: 6000, separate: 4000);
+    Shipment::factory()->for($priced)->create(['line_key' => 'bulk', 'cod_amount' => 6000]);
+    $unpaid = Shipment::factory()->for($priced)->create(['line_key' => ShipmentTesting::CART_KEY, 'cod_amount' => null]);
+
+    shipmentsManager($priced)
+        ->assertTableColumnHasDescription('cod_amount', __('coreshop-shipping::shipments.warnings.cod_collects_nothing'), $unpaid)
+        ->assertSee(__('coreshop-shipping::shipments.warnings.cod_under_collected', ['collected' => '60,00 PLN', 'total' => '100,00 PLN', 'missing' => '40,00 PLN']));
+});
+
+it('explains in the Create form of a split order that the other parcels already took this parcel\'s share', function (): void {
+    $order = splitCashOnDeliveryOrder(bulk: 6000, separate: 4000);
+    Shipment::factory()->for($order)->create(['line_key' => 'bulk', 'cod_amount' => 10000]);
+    $html = fn (TextInput $field): string => $field->toHtml();
+    $taken = e(__('coreshop-shipping::shipments.fields.cod_amount_share_taken', ['share' => '40,00 PLN']));
+
+    shipmentsManager($order)
+        ->mountAction(TestAction::make('createShipment')->table())
+        ->fillForm(['line_key' => ShipmentTesting::CART_KEY])
+        ->assertFormFieldExists('cod_amount', fn (TextInput $field): bool => str_contains($html($field), $taken)
+            && !str_contains($html($field), e(__('coreshop-shipping::shipments.fields.cod_amount_collects_nothing'))));
 });

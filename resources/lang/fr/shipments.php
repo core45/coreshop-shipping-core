@@ -40,6 +40,7 @@ return [
         'cod_amount_help' => 'Laisser vide pour une commande payée d\'avance.',
         'cod_amount_max' => 'Montant maximal : :max.',
         'cod_amount_collects_nothing' => 'Un autre colis porte le contre-remboursement de cette commande (le colis de la commande entière, s\'il n\'est pas encore créé) : ce colis n\'encaisse donc rien et sa marchandise part impayée tant que l\'autre colis n\'est pas encaissé. Saisissez un montant pour répartir le total.',
+        'cod_amount_share_taken' => 'Les autres colis de cette commande encaissent déjà tout le contre-remboursement : aucun montant n\'est donc proposé pour ce colis, bien que sa part soit de :share.',
         'insurance_amount' => 'Assurance',
         'checked_no_existing_return' => 'J\'ai vérifié l\'espace :carrier et il n\'y a aucun retour pour cette commande',
         'existing_return_id' => 'Identifiant du retour dans l\'espace :carrier',

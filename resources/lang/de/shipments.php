@@ -40,6 +40,7 @@ return [
         'cod_amount_help' => 'Bei einer vorausbezahlten Bestellung leer lassen.',
         'cod_amount_max' => 'Höchstbetrag: :max.',
         'cod_amount_collects_nothing' => 'Ein anderes Paket trägt die Nachnahme dieser Bestellung (das Paket der ganzen Bestellung, falls es noch nicht erstellt ist). Dieses Paket zieht daher nichts ein, und seine Ware geht unbezahlt raus, solange das andere Paket nicht eingelöst wird. Geben Sie einen Betrag ein, um die Summe aufzuteilen.',
+        'cod_amount_share_taken' => 'Die anderen Pakete dieser Bestellung ziehen bereits die gesamte Nachnahme ein, daher wird für dieses Paket kein Betrag vorgeschlagen, obwohl sein Anteil :share beträgt.',
         'insurance_amount' => 'Versicherung',
         'checked_no_existing_return' => 'Ich habe das :carrier-Portal geprüft, dort gibt es keine Retoure für diese Bestellung',
         'existing_return_id' => 'Retouren-ID aus dem :carrier-Portal',
