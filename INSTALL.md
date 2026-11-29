@@ -473,11 +473,13 @@ Rules:
 
 ### Cash on delivery across parcels
 
- The order total is shared by all parcels of an order, and the cap is the order total.
-- Only a line whose handler's on-delivery method (`payment_rules.on_delivery_by_handler`) equals the order's payment method collects, and only for an unpaid order (`ShipmentService::collectsOnDelivery(Order, OrderShipmentLine)`).
-- `remainingCashOnDelivery(Order, ?int $exceptShipmentId)` is the order total minus the COD of its outbound shipments that are not cancelled or failed (delivered ones count).
-- `suggestedCashOnDelivery(Order, OrderShipmentLine)` proposes the Create form default: the bulk line gets the remainder; a separate line gets nothing while the bulk line still has to collect (no active shipment yet), otherwise the remainder. **Breaking for outside callers:** the old signature is gone, pass the order and the line.
-- create, retry and adopt refuse an amount above what is left, checked under the order's row lock, so two parcels created at once cannot both take the remainder.
+- Only a line whose handler's on-delivery method (`payment_rules.on_delivery_by_handler`) equals the order's payment method collects, and only for an unpaid order (`ShipmentService::collectsOnDelivery(Order, OrderShipmentLine)`). A cash on delivery amount above zero is refused (create, retry, adopt) for a line that does not collect, for example a paid order.
+- `reservedCashOnDelivery(Order, ?int $exceptShipmentId)` is the COD of the order's outbound parcels that still collect or may: every status except Cancelled and Returned (delivered ones count, a returned parcel collected nothing). A Failed parcel counts only while it carries an unresolved conflicting carrier id (`meta['conflicting_external_id']`, not yet adopted or ignored), because that parcel may be live at the carrier. `remainingCashOnDelivery()` is the order total minus that sum.
+- Only parcels in the order currency are summed. While a parcel in another currency exists (`hasCashOnDeliveryInOtherCurrency()`), cash on delivery is refused.
+- `suggestedCashOnDelivery(Order, OrderShipmentLine)` proposes the Create form default: the whole remainder goes to the first collecting parcel. A separate line gets nothing only while the bulk line collects on delivery, can be shipped and has never shipped (`hasEverShipped()`, any status); once the bulk line has shipped, even if that parcel was cancelled or failed, the separate line gets the remainder. **Breaking for outside callers:** the old signature is gone, pass the order and the line.
+- create, retry and adopt refuse an amount above what is left, checked under the order's row lock, so two parcels created at once cannot both take the remainder. Adopt rewrites the stored options with what it took over, and retry writes the amount columns (`cod_amount`, `currency`) it sends.
+- **Limitation:** the order total is not split per line, because order items store no cart line. The whole remainder goes on the first collecting parcel, so later collecting parcels default to 0. The shipments table shows a Cash on delivery column with a warning on such a parcel, a heading warning when parcels collect less than the order total, and a warning when parcels not yet delivered still collect on an order that is now paid. The admin can type an amount in the Create form to split the total.
+- **Checkout:** a cart shipped only to lockers keeps payment hidden until a locker is chosen.
 
 ### Order deletion
 

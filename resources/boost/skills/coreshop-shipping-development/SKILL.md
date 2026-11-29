@@ -104,7 +104,7 @@ Behaviour tests run in the host suite, not in the package (the contract type-hin
 
 Fakes live in `tests/Support/Shipping`:
 - `FakeShippingHandler`: key, point requirement, picker, cash on delivery limits, resolvable points and doctor checks through constructor arguments.
-- `FakeShipmentHandler`: implements every capability. Public properties switch behaviour: `rejectCreationWith`, `failCreationWith`, `duringCreate`, `createdStatus`, `tracking`, `cancellable`, `returnsAvailable`, `labelsAvailable`.
+- `FakeShipmentHandler`: implements every capability. Public properties switch behaviour: `rejectCreationWith`, `failCreationWith`, `duringCreate`, `createdStatus`, `tracking`, `cancellable`, `returnsAvailable`, `labelsAvailable`, `conflictWith` (a carrier parcel id: `createShipment()` throws `ShipmentOperationFailed::conflict()` with it) and `adoptResult` (the `ShipmentResult` that `adoptExistingShipment()` returns; by default one with the given external id).
 
 ```php
 use Tests\Support\Shipping\FakeShippingHandler;
