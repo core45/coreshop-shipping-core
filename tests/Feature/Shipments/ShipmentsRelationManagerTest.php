@@ -333,3 +333,14 @@ it('explains in the Create form of a split order that the other parcels already 
         ->assertFormFieldExists('cod_amount', fn (TextInput $field): bool => str_contains($html($field), $taken)
             && !str_contains($html($field), e(__('coreshop-shipping::shipments.fields.cod_amount_collects_nothing'))));
 });
+
+it('warns when every collecting line has a parcel and together they collect less than the total', function (): void {
+    // The bulk parcel came back unpaid (Returned still holds its line), so no line is pending.
+    $order = splitCashOnDeliveryOrder(bulk: 6000, separate: 4000);
+    Shipment::factory()->for($order)->create(['line_key' => 'bulk', 'status' => ShipmentStatus::Returned, 'cod_amount' => 6000]);
+    Shipment::factory()->for($order)->create(['line_key' => ShipmentTesting::CART_KEY, 'cod_amount' => 4000]);
+
+    shipmentsManager($order)
+        ->assertSee(__('coreshop-shipping::shipments.warnings.cod_under_collected', ['collected' => '40,00 PLN', 'total' => '100,00 PLN', 'missing' => '60,00 PLN']))
+        ->assertActionHidden(TestAction::make('createShipment')->table());
+});

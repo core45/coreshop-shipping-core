@@ -503,7 +503,7 @@ it('gives the whole total to the bulk parcel when every item is free', function 
     expect(suggestedPerLine($order))->toBe(['bulk' => 10000, ShipmentTesting::CART_KEY => null]);
 });
 
-it('proposes everything that is left to the last collecting parcel to be created', function (int $bulkAmount, int $separateDefault): void {
+it('proposes the last collecting parcel its share plus what the others collect below theirs', function (int $bulkAmount, int $separateDefault): void {
     $order = splitLockerOrder(total: 10000, bulk: 6000, separate: 4000);
     $this->service->create($order, 'bulk', new ShipmentOptions(codAmount: $bulkAmount));
 
@@ -562,4 +562,19 @@ it('keeps the old rule on a shop without the order_items.shipment_line_key colum
 
     expect($this->service->splitsCashOnDeliveryByLine($order))->toBeFalse()
         ->and(suggestedPerLine($order))->toBe(['bulk' => 10000, ShipmentTesting::CART_KEY => null]);
+});
+
+it('covers the shortfall of a parcel created below its share on the last collecting line', function (): void {
+    $order = splitLockerOrder(total: 1000, bulk: 600, separate: 400);
+    $this->service->create($order, 'bulk', new ShipmentOptions(codAmount: 500));
+
+    expect($this->service->suggestedCashOnDelivery($order, codLine($order, ShipmentTesting::CART_KEY)))->toBe(500);
+});
+
+it('forfeits the share of a returned parcel instead of moving it to the last collecting line', function (): void {
+    $order = splitLockerOrder(total: 300, bulk: 200, separate: 100);
+    Shipment::factory()->for($order)->create(['line_key' => 'bulk', 'status' => ShipmentStatus::Returned, 'cod_amount' => 200]);
+
+    expect($this->service->remainingCashOnDelivery($order))->toBe(300)
+        ->and($this->service->suggestedCashOnDelivery($order, codLine($order, ShipmentTesting::CART_KEY)))->toBe(100);
 });

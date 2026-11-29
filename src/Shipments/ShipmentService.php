@@ -141,8 +141,10 @@ final readonly class ShipmentService
      * An order whose items record their shipment line (order_items.shipment_line_key, written by
      * the host OrderCreator) is split per line (cashOnDeliveryShare()): each collecting parcel
      * proposes its own share, capped at what is left to collect (remainingCashOnDelivery()), and
-     * the last collecting parcel still to be created proposes everything that is left, so the
-     * parcels together collect the order total even when an admin changed an earlier amount. A
+     * the last collecting parcel still to be created proposes its share plus what the other
+     * parcels collect below their own shares (an admin lowered an earlier amount), capped at what
+     * is left, so the parcels together collect the order total. A Returned parcel still holds its
+     * line but collected nothing: its share is forfeited, never moved to another parcel. A
      * cancelled or failed parcel no longer holds its line, so its share is proposed again.
      *
      * An older order (no item has a line key) keeps the rule from before the split: the whole
@@ -165,13 +167,51 @@ final readonly class ShipmentService
         }
 
         $remaining = $this->remainingCashOnDelivery($order);
-        $othersPending = array_any(
+        $share = $shares[$line->key] ?? 0;
+        $active = Shipment::query()
+            ->where('order_id', $order->getKey())
+            ->where('is_return', false)
+            ->whereNotNull('active_key')
+            ->get()
+            ->keyBy(static fn (Shipment $shipment): string => (string) $shipment->line_key);
+        $others = array_values(array_filter(
             $this->collectingLines($order),
-            fn (OrderShipmentLine $other): bool => $other->key !== $line->key && !$this->hasActiveShipment($order, $other->key),
-        );
-        $amount = $othersPending ? min($shares[$line->key] ?? 0, $remaining) : $remaining;
+            static fn (OrderShipmentLine $other): bool => $other->key !== $line->key,
+        ));
+
+        if (array_any($others, static fn (OrderShipmentLine $other): bool => !$active->has($other->key))) {
+            $amount = min($share, $remaining);
+        } else {
+            // The last collecting line to be created also covers what the other parcels collect
+            // below their own share (an admin lowered an amount). A Returned parcel still holds
+            // its line but collects nothing: its share is forfeited, not proposed here.
+            $shortfall = 0;
+
+            foreach ($others as $other) {
+                if ($active->get($other->key)?->status === ShipmentStatus::Returned) {
+                    continue;
+                }
+
+                $shortfall += max(0, ($shares[$other->key] ?? 0) - $this->reservedCashOnDeliveryForLine($order, $other->key));
+            }
+
+            $amount = min($remaining, $share + $shortfall);
+        }
 
         return $amount > 0 ? $amount : null;
+    }
+
+    /**
+     * Cash on delivery the reserving parcels of one line collect or may still collect, minor
+     * units of the order currency (see reservedCashOnDelivery()).
+     */
+    private function reservedCashOnDeliveryForLine(Order $order, string $lineKey): int
+    {
+        $currency = $this->currency($order);
+
+        return (int) $this->reservingShipments($order, null)
+            ->filter(static fn (Shipment $shipment): bool => (string) $shipment->line_key === $lineKey && strtoupper((string) $shipment->currency) === $currency)
+            ->sum('cod_amount');
     }
 
     /**
