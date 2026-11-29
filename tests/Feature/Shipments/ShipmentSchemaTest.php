@@ -69,3 +69,7 @@ it('reports the shipment tables in shipping:doctor', function (): void {
     expect($check()->passed)->toBeFalse()
         ->and($check()->message)->toContain('shipment_events');
 });
+
+it('gives the host orders fixture the structured shipping address columns', function (): void {
+    expect(Schema::hasColumns('orders', ['shipping_street', 'shipping_postal_code', 'shipping_city']))->toBeTrue();
+});

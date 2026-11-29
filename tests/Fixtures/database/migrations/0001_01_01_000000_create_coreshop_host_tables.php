@@ -99,6 +99,9 @@ return new class extends Migration
             $table->string('street')->nullable();
             $table->string('postal_code')->nullable();
             $table->string('city')->nullable();
+            $table->string('shipping_street', 255)->nullable();
+            $table->string('shipping_postal_code', 20)->nullable();
+            $table->string('shipping_city', 255)->nullable();
             $table->string('phone')->nullable();
             $table->text('notes')->nullable();
             $table->foreignId('country_id')->nullable();
