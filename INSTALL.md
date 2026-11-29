@@ -587,7 +587,7 @@ Expect: doctor ends with `N checks: N passed, 0 warnings, 0 errors. OK` and `exi
 
 ## Structured alternative address
 
-A customer who ships to an address other than their own enters **street, postcode and city** as three fields, not one free-text line: carriers quote and print labels from them. Skip this section if your shop has no alternative delivery address.
+A customer who ships to an address other than their own enters **street, postcode and city** as three fields, not one free-text line: carriers quote and print labels from them. A shop with no alternative delivery address still adds the three nullable order columns (Convert step 1) when a carrier package requires them: the Apaczka package does, unconditionally.
 
 - Order columns (all nullable): `shipping_street` string(255), `shipping_postal_code` string(20), `shipping_city` string(255). `orders.shipping_address` is still written, composed from the three trimmed parts, so readers of the old column keep working; an order placed before the columns exist keeps its free text and null columns.
 - The session entry holds `is_alternative`, `street`, `postcode`, `city` and `country_id` (`ShippingDestinationStore`). An entry written by the old free-text field has none of the three parts, so the destination is **incomplete**: the customer is asked for street, postcode and city, with no 500 and no empty receiver. The postcode and the city are part of the quote version, so changing either rebuilds the snapshot and the live price.
@@ -606,9 +606,10 @@ php artisan db:table orders | grep -E "shipping_(street|postal_code|city)"
 
 - **Already structured:** `db:table orders` lists all three columns, the checkout component has three inputs (street, postcode, city) and no single alternative-address input, and `ShippingDestinationStore` writes `street`, `postcode` and `city`.
 - **Free text:** one input or Livewire property holds the whole alternative address (here it was `$alternativeShippingAddress`), the orders table lacks the columns, and the session or the order stores one string. Any one of these means convert.
-- A shop with no alternative-address field at all skips this section.
+- A shop with no alternative-address field at all: add the three nullable columns anyway (Convert step 1 only) when a carrier package requires them (core45/coreshop-apaczka does), and skip the other Convert steps.
 
-Carrier packages depend on this: the Apaczka package's doctor check `apaczka.host.structured_address` (planned for that package's doctor task) fails while the columns are missing, and the carrier package refuses to create a shipment for an order that lacks street, postcode or city, because it cannot print a label from a free-text line.
+Carrier packages depend on this: the Apaczka package's doctor check `apaczka.host.structured_address` (severity error, install section `Structured alternative address` of that package's INSTALL.md) fails while the columns are missing and while new alternative-address orders are still written without `shipping_street`, and the carrier package refuses to create a shipment for an order that lacks street, postcode or city, because it cannot print a label from a free-text line.
+
 ### Convert
 
 Never parse the old free-text line into parts: a guess sends parcels to the wrong place. Treat it as incomplete and ask the customer again. Reference implementation: this repository (commits 6fe4a6a9 and 7e364089). Do the steps in order:
