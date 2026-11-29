@@ -304,7 +304,7 @@ foreach ($data->shippingQuote->lines as $line) {
 
 The default `OrderDataShipmentLines` reads these keys to build shipment lines. If your order data is shaped differently (check: `grep -n "delivery_point" app/Services/Checkout/OrderCreator.php` finds no `delivery_point` or `delivery_points` key), bind your own `Core45\Shipping\Contracts\ResolvesOrderShipmentLines`.
 
-Accept: `php artisan test --compact tests/Feature/Shipping/OrderCreatorShippingLinesTest.php tests/Feature/Shipping/Core/Shipments/OrderDataShipmentLinesTest.php` passes.
+Accept: `php artisan test --compact tests/Feature/Shipping/OrderCreatorShippingLinesTest.php packages/coreshop-shipping-core/tests/Feature/Shipments/OrderDataShipmentLinesTest.php` passes.
 
 ### Pair 6: Livewire cart state and event (host test)
 

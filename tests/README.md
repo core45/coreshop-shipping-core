@@ -1,24 +1,21 @@
 # Tests for core45/coreshop-shipping-core
 
-The behaviour tests for this package live in the **host** suite, not here, following
-`coreshop-payments-core`:
+The behaviour tests live in this package (`tests/Feature`, helpers in `tests/Support`,
+namespace `Core45\Shipping\Tests\`):
 
-- `tests/Feature/Shipping/Core/ShippingHandlerRegistryTest.php` — the singleton wiring,
-  duplicate and malformed keys, unknown and null keys
-- `tests/Feature/Shipping/Core/DeliveryPointTest.php` — the snapshot round-trip and
-  rejection of malformed input
-- `tests/Feature/Shipping/Core/AddHandlerToShippingsTableMigrationTest.php` — the guarded
-  migration, both directions
-- `tests/Feature/Shipping/Core/Shipments/` — the shipment lifecycle (Phase 2b): the
-  active-line unique key, ShipmentService (create, retry, idempotent tracking, cancel,
-  returns, labels), the D8 order status sync and tracking mail, the Shipments relation
-  manager, the bulk Print labels action and the label routes. The fake carrier
-  implementing every capability is `tests/Support/Shipping/FakeShipmentHandler.php`.
+- `tests/Feature/ShippingHandlerRegistryTest.php`, `DeliveryPointTest.php`,
+  `ShippingDoctorTest.php` and `AddHandlerToShippingsTableMigrationTest.php`
+- `tests/Feature/Shipments/` - the shipment lifecycle: unique active line, ShipmentService,
+  order status sync, relation managers, bulk Print labels action, label routes, returns
+- `tests/Support/FakeShipmentHandler.php` - the fake carrier implementing every capability
 
-## Why not Testbench here
+They still run against the host application (Stoplast): the `ShippingHandler` contract
+type-hints the host's `App\Models\Currency` and the migration alters the host's `shippings`
+table. They are wired into the host `Feature` testsuite (`phpunit.xml`), `tests/Pest.php` and
+the root `autoload-dev`.
 
-The `ShippingHandler` contract type-hints the host's `App\Models\Currency` and the
-migration alters the host's `shippings` table. Running against the host tests the real
-schema. When the package is split into its own repository it will need a dev-dependency on
-the host application or a small kernel stub package, and this directory is where that suite
-would go.
+Run from the host:
+
+    php artisan test --compact packages/coreshop-shipping-core/tests
+
+A standalone (Testbench) run is a separate, later step.
