@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 use App\Enums\OrderStatus;
 use Core45\Shipping\Enums\ShipmentStatus;
+use Core45\Shipping\Events\ShipmentCreated;
 use Core45\Shipping\Exceptions\ShipmentOperationFailed;
 use Core45\Shipping\Models\Shipment;
 use Core45\Shipping\Notifications\ShipmentTrackingNotification;
 use Core45\Shipping\Shipments\Data\ShipmentRequest;
+use Core45\Shipping\Shipments\Data\ShipmentResult;
 use Core45\Shipping\Shipments\Data\TrackingEvent;
 use Core45\Shipping\Shipments\Data\TrackingResult;
 use Core45\Shipping\Shipments\ShipmentService;
 use Core45\Shipping\Tests\Support\ShipmentTesting;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 
 beforeEach(function (): void {
@@ -46,6 +49,33 @@ it('keeps the line claimed when the carrier call ends without an answer, and ret
         ->and($retried->error)->toBeNull()
         ->and(array_map(fn (ShipmentRequest $request): int => $request->shipment->id, $this->carrier->createRequests))->toBe([$shipment->id, $shipment->id])
         ->and(Shipment::query()->count())->toBe(1);
+});
+
+it('records the parcel a carrier registered for a lost create call, once', function (): void {
+    Event::fake([ShipmentCreated::class]);
+    $this->carrier->failCreationWith = new RuntimeException('cURL error 28: Operation timed out');
+    $shipment = $this->service->create(ShipmentTesting::lockerOrder(), 'bulk');
+    $shipment->forceFill(['meta' => [...$shipment->meta, 'carrier_package' => ['attempt' => 'x'], 'kept' => true]])->save();
+
+    $recorded = $this->service->recordLostCreate($shipment, new ShipmentResult('EXT-FOUND', ShipmentStatus::Created, 'NEW', 'WB-1', ['id' => 'EXT-FOUND']), ['carrier_package']);
+
+    expect($recorded->external_id)->toBe('EXT-FOUND')
+        ->and($recorded->tracking_number)->toBe('WB-1')
+        ->and($recorded->error)->toBeNull()
+        ->and($recorded->active_key)->not->toBeNull()
+        ->and($recorded->meta)->not->toHaveKey('carrier_package')
+        ->and($recorded->meta['kept'])->toBeTrue()
+        ->and($recorded->meta['carrier_response'])->toBe(['id' => 'EXT-FOUND'])
+        ->and($recorded->events()->pluck('carrier_status')->all())->toBe(['NEW'])
+        ->and($recorded->events()->first()->payload)->toBe(['source' => 'lost_create'])
+        ->and($shipment->external_id)->toBe('EXT-FOUND');
+    Event::assertDispatchedTimes(ShipmentCreated::class, 1);
+
+    // The row has its parcel now: a second record, or one without an id, changes nothing.
+    expect(fn () => $this->service->recordLostCreate($recorded, new ShipmentResult('EXT-OTHER')))->toThrow(ShipmentOperationFailed::class)
+        ->and(fn () => $this->service->recordLostCreate(Shipment::factory()->for(ShipmentTesting::lockerOrder())->create(['external_id' => null]), new ShipmentResult(null)))->toThrow(ShipmentOperationFailed::class)
+        ->and($recorded->fresh()->external_id)->toBe('EXT-FOUND');
+    Event::assertDispatchedTimes(ShipmentCreated::class, 1);
 });
 
 it('treats a Created row left without an external id as retryable only after a while', function (): void {

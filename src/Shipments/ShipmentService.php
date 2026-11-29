@@ -1324,12 +1324,58 @@ final readonly class ShipmentService
             return $shipment;
         }
 
-        $updated = DB::transaction(function () use ($shipment, $result): Shipment {
-            // Re-read under a lock: a webhook may have updated the row during the carrier call.
+        return $this->storeCreated($shipment, $result, 'create');
+    }
+
+    /**
+     * Records a parcel the carrier did register for a row whose create call ended without an
+     * answer (still Created, outbound, no external id), for a carrier whose create call cannot
+     * look a lost call up by itself: the admin found the parcel in the carrier's panel. Nothing
+     * is sent to the carrier. The row takes $result exactly as a successful create does
+     * (external id, tracking number, carrier response, error cleared), and ShipmentCreated and
+     * the create tracking event fire.
+     *
+     * @param  list<string>  $forgetMetaKeys  the carrier package's own meta keys, removed in the same write
+     *
+     * @throws ShipmentOperationFailed when $result has no external id, or the row (re-read under
+     *                                 its lock) no longer waits for an answer
+     */
+    public function recordLostCreate(Shipment $shipment, ShipmentResult $result, array $forgetMetaKeys = []): Shipment
+    {
+        if ($result->externalId === null || $result->externalId === '') {
+            throw ShipmentOperationFailed::notInState('adopt');
+        }
+
+        return $this->storeCreated($shipment, $result, 'lost_create', static function (Shipment $locked): void {
+            if ($locked->is_return || $locked->status !== ShipmentStatus::Created || $locked->external_id !== null) {
+                throw ShipmentOperationFailed::notInState('adopt');
+            }
+        }, $forgetMetaKeys);
+    }
+
+    /**
+     * Stores a carrier's create answer on the row, re-read under its lock: a webhook may have
+     * updated it during the carrier call. $guard may refuse the locked row.
+     *
+     * @param  (callable(Shipment): void)|null  $guard
+     * @param  list<string>  $forgetMetaKeys
+     */
+    private function storeCreated(Shipment $shipment, ShipmentResult $result, string $source, ?callable $guard = null, array $forgetMetaKeys = []): Shipment
+    {
+        $updated = DB::transaction(function () use ($shipment, $result, $source, $guard, $forgetMetaKeys): Shipment {
             $locked = Shipment::query()->whereKey($shipment->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($guard !== null) {
+                $guard($locked);
+            }
+
             $meta = $locked->meta ?? [];
 
             unset($meta[self::CONFLICTING_EXTERNAL_ID]);
+
+            foreach ($forgetMetaKeys as $key) {
+                unset($meta[$key]);
+            }
 
             if ($result->raw !== []) {
                 $meta['carrier_response'] = $result->raw;
@@ -1345,7 +1391,7 @@ final readonly class ShipmentService
             ShipmentCreated::dispatch($locked);
 
             $this->applyEvents($locked, [
-                new TrackingEvent($result->carrierStatus ?? $result->status->value, CarbonImmutable::now(), $result->status, ['source' => 'create']),
+                new TrackingEvent($result->carrierStatus ?? $result->status->value, CarbonImmutable::now(), $result->status, ['source' => $source]),
             ], local: true);
 
             return $locked;
