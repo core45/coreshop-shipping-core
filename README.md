@@ -51,6 +51,7 @@ array and must restate both keys.
 | Piece | Purpose |
 |---|---|
 | `Contracts\ShippingHandler` | Key, label, delivery-point picker and lookup, cash-on-delivery capability, `diagnose()` |
+| `Contracts\ProvidesLegacyOrderData` | Optional, for shops migrating old order readers: the orders.data key and payload a handler's orders stored before shipping-core |
 | `ShippingHandlerRegistry` | Singleton. `extend()`, `get()`, `has()`, `all()` |
 | `DeliveryPoint` | Readonly snapshot of a pickup point; `toArray()` / `fromArray()` (null on malformed input) |
 | `Doctor\DoctorCheck`, `Doctor\DoctorSeverity` | One check result for `shipping:doctor` |

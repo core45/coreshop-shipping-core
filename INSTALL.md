@@ -225,7 +225,11 @@ Change: write the new key `data['delivery_point']` (`DeliveryPoint::toArray()`) 
 ```php
 if ($data->deliveryPoint instanceof DeliveryPoint && $data->requiresDeliveryPoint()) {
     $additionalData['delivery_point'] = $data->deliveryPoint->toArray();
-    // legacy key, only if your shop had one: $additionalData['paczkomat'] = [...]
+    // Legacy key for old readers, never by class name: the handler says which key and payload.
+    $handler = $registry->get($data->deliveryPoint->handler);
+    if ($handler instanceof \Core45\Shipping\Contracts\ProvidesLegacyOrderData && ($legacy = $handler->legacyOrderData($data->deliveryPoint)) !== null) {
+        $additionalData[$handler->legacyOrderDataKey()] = $legacy; // InPost: 'paczkomat' => ['delivery_point' => row]
+    }
 }
 foreach ($data->shippingQuote->lines as $line) {
     if ($line->kind === ShippingQuoteLine::KIND_SEPARATE && $line->requiresDeliveryPoint && $line->cartKey !== null) {
