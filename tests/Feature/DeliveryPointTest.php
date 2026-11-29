@@ -65,3 +65,33 @@ it('round-trips meta', function (): void {
 
     expect(DeliveryPoint::fromArray($point->toArray()))->toEqual($point);
 });
+
+it('allows cash on delivery when the meta key is absent', function (): void {
+    $point = new DeliveryPoint('inpost_locker', 'KRA01M', 'L', [], 'Kraków', '30-001', 'PL');
+
+    expect($point->allowsCashOnDelivery())->toBeTrue()
+        ->and(DeliveryPoint::META_CASH_ON_DELIVERY)->toBe('cash_on_delivery');
+});
+
+it('refuses cash on delivery for false, 0 and "0"', function (mixed $value): void {
+    $point = new DeliveryPoint('apaczka_1', 'P1', 'L', [], 'Kraków', '30-001', 'PL', [DeliveryPoint::META_CASH_ON_DELIVERY => $value]);
+
+    expect($point->allowsCashOnDelivery())->toBeFalse();
+})->with([
+    'false' => [false],
+    'int 0' => [0],
+    'string 0' => ['0'],
+]);
+
+it('allows cash on delivery for true, 1, "1" and null', function (mixed $value): void {
+    $point = new DeliveryPoint('apaczka_1', 'P1', 'L', [], 'Kraków', '30-001', 'PL', [DeliveryPoint::META_CASH_ON_DELIVERY => $value]);
+
+    expect($point->allowsCashOnDelivery())->toBeTrue();
+})->with([[true], [1], ['1'], [null]]);
+
+it('keeps the flag through toArray() and fromArray()', function (): void {
+    $point = new DeliveryPoint('apaczka_1', 'P1', 'L', [], 'Kraków', '30-001', 'PL', [DeliveryPoint::META_CASH_ON_DELIVERY => false]);
+    $restored = DeliveryPoint::fromArray(json_decode(json_encode($point->toArray(), JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR));
+
+    expect($restored?->allowsCashOnDelivery())->toBeFalse();
+});

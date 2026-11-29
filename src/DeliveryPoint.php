@@ -21,6 +21,9 @@ namespace Core45\Shipping;
  */
 final readonly class DeliveryPoint
 {
+    /** Meta key a carrier sets to false/0/"0" when the point cannot collect cash on delivery. */
+    public const string META_CASH_ON_DELIVERY = 'cash_on_delivery';
+
     /**
      * @param  string  $handler  The ShippingHandler key that resolved the point.
      * @param  string  $code  The provider's point id, e.g. an InPost point name.
@@ -38,6 +41,15 @@ final readonly class DeliveryPoint
         public string $country,
         public array $meta = [],
     ) {}
+
+    /**
+     * False only when the meta flag is false, 0 or "0"; an absent key or any other value allows it.
+     */
+    public function allowsCashOnDelivery(): bool
+    {
+        return !array_key_exists(self::META_CASH_ON_DELIVERY, $this->meta)
+            || !in_array($this->meta[self::META_CASH_ON_DELIVERY], [false, 0, '0'], true);
+    }
 
     /**
      * @return DeliveryPointArray
