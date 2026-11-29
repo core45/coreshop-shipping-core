@@ -471,6 +471,22 @@ Rules:
 - On-delivery is offered only when the handler has `supportsCashOnDelivery()` true and `maxCashOnDeliveryAmount(Currency)` is not null and the order total is within it. Null means "not available", never "no limit".
 - A host config file replaces `payment_rules` whole. Restate both inner keys.
 
+### Cash on delivery across parcels
+
+ The order total is shared by all parcels of an order, and the cap is the order total.
+- Only a line whose handler's on-delivery method (`payment_rules.on_delivery_by_handler`) equals the order's payment method collects, and only for an unpaid order (`ShipmentService::collectsOnDelivery(Order, OrderShipmentLine)`).
+- `remainingCashOnDelivery(Order, ?int $exceptShipmentId)` is the order total minus the COD of its outbound shipments that are not cancelled or failed (delivered ones count).
+- `suggestedCashOnDelivery(Order, OrderShipmentLine)` proposes the Create form default: the bulk line gets the remainder; a separate line gets nothing while the bulk line still has to collect (no active shipment yet), otherwise the remainder. **Breaking for outside callers:** the old signature is gone, pass the order and the line.
+- create, retry and adopt refuse an amount above what is left, checked under the order's row lock, so two parcels created at once cannot both take the remainder.
+
+### Order deletion
+
+ `shipments.order_id` is nullable and set to null when an order is force-deleted: shipments and events stay as the carrier audit trail (and the record of any COD), occupy no line, appear on no order page and their label download is refused. A soft-deleted order cancels nothing at the carrier.
+
+### Notes
+
+ `shipments.note` holds neutral information (a return that expired unused, instructions mail pending). The relation manager shows it in grey under the status badge. The Error column is for failures only.
+
 ## Shipments
 
 Skip this section if the shop does not ship through a carrier package that implements shipment capabilities.

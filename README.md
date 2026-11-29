@@ -114,6 +114,16 @@ its own.
 
 **Reference mismatch.** A handler that looks shipments up by reference before creating one throws `ShipmentOperationFailed::conflict()` when the parcel it finds has other data. The row becomes Failed and keeps the id in `meta['conflicting_external_id']`. If the handler implements `Contracts\Capabilities\AdoptsExistingShipments` (`carrierName()`, `adoptExistingShipment()`), the shipments relation manager offers two row actions (permission `Update:Order`, with a confirm modal): "Adopt :carrier shipment :id" re-reads the parcel, claims the row like Retry and takes over its point, size and amounts; "Ignore shipment :id" moves the id to `meta['previous_external_ids']`, so Retry creates a new parcel.
 
+**Cash on delivery across parcels.** The order total is shared by all parcels of an order, and the cap is the order total.
+- Only a line whose handler's on-delivery method (`payment_rules.on_delivery_by_handler`) equals the order's payment method collects, and only for an unpaid order (`ShipmentService::collectsOnDelivery(Order, OrderShipmentLine)`).
+- `remainingCashOnDelivery(Order, ?int $exceptShipmentId)` is the order total minus the COD of its outbound shipments that are not cancelled or failed (delivered ones count).
+- `suggestedCashOnDelivery(Order, OrderShipmentLine)` proposes the Create form default: the bulk line gets the remainder; a separate line gets nothing while the bulk line still has to collect (no active shipment yet), otherwise the remainder. **Breaking for outside callers:** the old signature is gone, pass the order and the line.
+- create, retry and adopt refuse an amount above what is left, checked under the order's row lock, so two parcels created at once cannot both take the remainder.
+
+**Order deletion.** `shipments.order_id` is nullable and set to null when an order is force-deleted: shipments and events stay as the carrier audit trail (and the record of any COD), occupy no line, appear on no order page and their label download is refused. A soft-deleted order cancels nothing at the carrier.
+
+**Notes.** `shipments.note` holds neutral information (a return that expired unused, instructions mail pending). The relation manager shows it in grey under the status badge. The Error column is for failures only.
+
 ## shipping:doctor
 
 `php artisan shipping:doctor [--json]` checks the column, registered handlers, leftover
