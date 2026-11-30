@@ -12,7 +12,7 @@ final readonly class ShipmentOptions
 {
     /**
      * @param  string|null  $parcelTemplate  A key of ShipmentCreationOptions::$parcelTemplates; null = the handler default.
-     * @param  string|null  $sendingMethod  A key of ShipmentCreationOptions::$sendingMethods; null = the handler default (D7).
+     * @param  string|null  $sendingMethod  A key of ShipmentCreationOptions::$sendingMethods; null = the handler default.
      * @param  int|null  $codAmount  Cash on delivery in minor units of the order currency; null or 0 = prepaid.
      * @param  int|null  $insuranceAmount  Insurance in minor units of the order currency; null = none.
      */

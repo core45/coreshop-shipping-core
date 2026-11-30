@@ -12,7 +12,7 @@ final readonly class ShipmentCreationOptions
     /**
      * @param  array<string, string>  $parcelTemplates  Template key => translated label, e.g. ['small' => 'Size A'].
      * @param  string|null  $defaultParcelTemplate  Preselected template key.
-     * @param  array<string, string>  $sendingMethods  How the parcel reaches the carrier (D7), key => translated label.
+     * @param  array<string, string>  $sendingMethods  How the parcel reaches the carrier, key => translated label.
      * @param  string|null  $defaultSendingMethod  Preselected sending method (the shop's daily default).
      * @param  bool  $supportsInsurance  Whether an insurance amount may be declared.
      * @param  int|null  $defaultInsuranceAmount  Preset insurance, minor units of the order currency.

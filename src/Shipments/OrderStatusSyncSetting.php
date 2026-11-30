@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Core45\Shipping\Shipments;
 
 /**
- * The D8 switch: whether shipment status changes move the order status and mail the tracking
+ * The switch: whether shipment status changes move the order status and mail the tracking
  * link. Per client, so it is a system setting with a config fallback (the
  * GeoSuggestionSettings pattern).
  *

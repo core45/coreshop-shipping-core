@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
 /**
- * D8: a shipment that reaches the carrier (confirmed or any later stage) moves its order to
+ * Order status sync: a shipment that reaches the carrier (confirmed or any later stage) moves its order to
  * SHIPPED and mails the customer the tracking number and link, once per shipment; when every
  * active outbound shipment of the order is delivered, the order becomes DELIVERED.
  *

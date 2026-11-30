@@ -11,7 +11,7 @@ use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /**
- * Tells the customer the parcel is on its way, with the tracking number and link (D8).
+ * Tells the customer the parcel is on its way, with the tracking number and link.
  * Queued; sent in the order's notification locale.
  */
 final class ShipmentTrackingNotification extends Notification implements ShouldQueue

@@ -36,7 +36,7 @@ return [
     'adopted' => 0,
 
     /*
-    | D8 default: a confirmed shipment sets the order to SHIPPED and mails the tracking link,
+    | Default: a confirmed shipment sets the order to SHIPPED and mails the tracking link,
     | a delivered one sets DELIVERED. Each client can switch it off with the system setting
     | 'shipping.order_status_sync' ('0' or '1'), which wins over this value.
     */

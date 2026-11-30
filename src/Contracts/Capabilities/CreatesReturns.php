@@ -16,7 +16,7 @@ interface CreatesReturns
 {
     /**
      * Whether a return can be created for this shipment now. Return false when the shop has
-     * no returns agreement with the carrier (e.g. InPost Returns credentials not set, D9), so
+     * no returns agreement with the carrier (e.g. InPost Returns credentials not set), so
      * the Create return action stays hidden.
      */
     public function canCreateReturn(Shipment $shipment): bool;

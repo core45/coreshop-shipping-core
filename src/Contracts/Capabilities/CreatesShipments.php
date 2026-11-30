@@ -20,7 +20,7 @@ interface CreatesShipments
 {
     /**
      * The choices the Create shipment form offers for this order: parcel templates, sending
-     * methods (D7 per-shipment override) and whether insurance can be declared. Read the
+     * methods (per-shipment override) and whether insurance can be declared. Read the
      * shop's defaults from settings or config here, never hardcode them.
      */
     public function shipmentOptions(Order $order): ShipmentCreationOptions;

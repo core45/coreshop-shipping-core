@@ -35,7 +35,7 @@ handler: id 1 is not the locker row in every shop, so each shop binds its rows e
 |---|---|---|
 | `adopted` | `0` | Host adoption marker: the contract version the host checkout code is adapted to. The host sets `1` in its own published file once adopted |
 | `payment_rules.on_delivery_payment_ids` | `[2, 10]` | Payment ids that mean "pay when the parcel is collected" |
-| `order_status_sync` | `true` | D8 order status sync and tracking mail; the system setting `shipping.order_status_sync` wins |
+| `order_status_sync` | `true` | Order status sync and tracking mail; the system setting `shipping.order_status_sync` wins |
 | `admin_route_prefix` | `admin/coreshop-shipping` | URL prefix of the label download routes |
 | `payment_rules.on_delivery_by_handler` | `['_no_handler' => 2, 'inpost_locker' => 10]` | Which on-delivery id goes with which handler key |
 
@@ -108,7 +108,7 @@ action only when the handler implements it.
 | `Enums\ShipmentStatus` | created, confirmed, in_transit, ready_for_pickup, delivered, returned, cancelled, failed (string column, never a DB enum) |
 | `Shipments\ShipmentService` | create (claims the line before calling the carrier), retry (claims the row under its lock; a Failed row's old carrier id moves to `meta['previous_external_ids']`), refresh / `applyTracking($shipment, $result, ?$expectedExternalId)` (idempotent; unknown carrier status kept raw; `refresh()` reads the carrier id before the call and passes it, so a stale answer changes nothing once a Retry has moved the row to another parcel), `markFailed($shipment, $message, ?$expectedExternalId)` (a rejection the carrier reports later; never fails a final shipment; same stale-id guard), `adoptExisting()` / `ignoreExisting()` (see below), cancel, createReturn, label, bulkLabels, `hasOpenReturn()` (ignores a registered return that `isExpiredUnusedReturn()`: still Created after `meta.return_expires_at`), `expireUnusedReturns()` (cancels those with a local `Cancelled` event and a note; run daily by `shipping:expire-returns`), `canAdoptExistingReturn()` / `adoptExistingReturn()` (link a return found in the carrier panel by id; needs a `ReconcilesReturns` handler and shares Retry's window) |
 | `Events\ShipmentCreated`, `Events\ShipmentStatusChanged` | Dispatched after commit |
-| `Listeners\SyncOrderStatusFromShipment` | D8: confirmed or later sets the order to SHIPPED and mails the tracking link once per shipment; all delivered sets DELIVERED; never downgrades. Switch: system setting `shipping.order_status_sync`, fallback `coreshop-shipping.order_status_sync` (default true) |
+| `Listeners\SyncOrderStatusFromShipment` | Confirmed or later sets the order to SHIPPED and mails the tracking link once per shipment; all delivered sets DELIVERED; never downgrades. Switch: system setting `shipping.order_status_sync`, fallback `coreshop-shipping.order_status_sync` (default true) |
 | `Policies\ShipmentPolicy` | Delegates to the host Order policy (`viewAny`, `view`, `update`) |
 | Routes `coreshop-shipping.shipments.label`, `coreshop-shipping.labels.bulk` | Authenticated, policy-checked label downloads with `Cache-Control: no-store` |
 | `Filament\RelationManagers\ShipmentsRelationManager` | Host adds it to `OrderResource::getRelations()` |

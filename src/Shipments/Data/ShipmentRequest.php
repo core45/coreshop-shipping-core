@@ -20,7 +20,7 @@ final readonly class ShipmentRequest
      * @param  OrderShipmentLine  $line  Which part of the order this parcel carries.
      * @param  string|null  $targetPointCode  Pickup point code (e.g. an InPost locker name); null for address delivery.
      * @param  string|null  $parcelTemplate  Parcel template key, or null for the handler default.
-     * @param  string|null  $sendingMethod  Sending method key (D7 override), or null for the handler default.
+     * @param  string|null  $sendingMethod  Sending method key (per-shipment override), or null for the handler default.
      * @param  int|null  $codAmount  Cash to collect, minor units of $currency; null = prepaid.
      * @param  int|null  $insuranceAmount  Declared value, minor units of $currency; null = none.
      * @param  string  $currency  ISO 4217 code of the amounts.

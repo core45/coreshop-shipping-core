@@ -19,7 +19,7 @@ use Core45\Shipping\ShippingHandlerRegistry;
  *   attached only when the line's handler is registered and requires one: a courier order
  *   whose customer once picked a locker may still carry a stale point in the order data;
  * - separate lines: data['delivery_points'][cartKey]. Their handler is the entry's own
- *   'handler' when present, else the handler of the shared data['delivery_point'] (D3: one
+ *   'handler' when present, else the handler of the shared data['delivery_point'] (one
  *   point shared by every locker line). A legacy entry with neither is skipped.
  */
 final readonly class OrderDataShipmentLines implements ResolvesOrderShipmentLines
