@@ -100,14 +100,14 @@ Return them from `diagnose()`. Each is a `DoctorCheck`: `id`, `passed`, `severit
 
 ## Test pattern
 
-Behaviour tests live in the package (`packages/coreshop-shipping-core/tests`, namespace `Core45\Shipping\Tests`) and run in the host suite (the contract type-hints the host's `App\Models\Currency`). There is no Testbench. Put tests under the package `tests/Feature`.
+Behaviour tests live in the package (`packages/coreshop-shipping-core/tests`, namespace `Core45\Shipping\Tests`) and run in the host suite (the contract type-hints the host's `App\Models\Currency`); standalone, the package's own Testbench setup with host fixtures runs the same tests (`tests/README.md`). Put tests under the package `tests/Feature`.
 
 Fakes live in the package `tests/Support`:
-- `FakeShippingHandler`: key, point requirement, picker, cash on delivery limits, resolvable points and doctor checks through constructor arguments.
+- `FakeShippingHandler` (and `FakeQuotingHandler` for live prices): key, point requirement, picker, cash on delivery limits, resolvable points and doctor checks through constructor arguments.
 - `FakeShipmentHandler`: implements every capability. Public properties switch behaviour: `rejectCreationWith`, `failCreationWith`, `duringCreate`, `createdStatus`, `tracking`, `cancellable`, `returnsAvailable`, `labelsAvailable`, `conflictWith` (a carrier parcel id: `createShipment()` throws `ShipmentOperationFailed::conflict()` with it) and `adoptResult` (the `ShipmentResult` that `adoptExistingShipment()` returns; by default one with the given external id).
 
 ```php
-use Tests\Support\Shipping\FakeShippingHandler;
+use Core45\Shipping\Tests\Support\FakeShippingHandler;
 
 beforeEach(function (): void {
     $this->handler = new FakeShippingHandler(key: 'fake_locker', points: [...]);

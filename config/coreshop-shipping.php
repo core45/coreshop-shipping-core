@@ -28,7 +28,7 @@ declare(strict_types=1);
 return [
 
     /*
-    | Host adoption marker: the shipping-core contract version this shop's checkout
+    | Host adoption marker: the shipping-core contract version the shop's checkout
     | code has been adapted to. 0 means "not adopted yet". The host sets 1 in its own
     | config/coreshop-shipping.php once the adoption edits are done; shipping:doctor
     | reads it.
@@ -51,8 +51,9 @@ return [
 
         /*
         | Payment method ids that mean "pay when the parcel is collected". Plain integers
-        | on purpose: shipping-core never imports the payments enum. In this codebase's
-        | numbering 2 is cash on delivery (courier) and 10 is pay at the locker.
+        | on purpose: shipping-core never imports the payments enum. The defaults 2
+        | (cash on delivery, courier) and 10 (pay at the locker) are an example numbering: use the
+        | ids of the shop's own payment methods.
         */
         'on_delivery_payment_ids' => [2, 10],
 

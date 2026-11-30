@@ -8,7 +8,7 @@ use Core45\Shipping\Contracts\ShippingHandler;
 use Core45\Shipping\Exceptions\InvalidShippingHandlerKey;
 
 /**
- * The shipping handlers this shop has installed, by key.
+ * The shipping handlers installed in the shop, by key.
  *
  * Bound as a singleton by ShippingCoreServiceProvider::register(). Carrier packages call
  * extend() from their provider's **boot()**, never register() (provider order is

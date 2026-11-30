@@ -5,7 +5,7 @@ Run each command exactly as written. After each command, compare the output with
 
 Words used here:
 - **doctor** means `php artisan shipping:doctor`.
-- **host** means this shop's own code under `app/`, `config/`, `resources/`.
+- **host** means the shop's own code under `app/`, `config/`, `resources/` (the shop that installs the package).
 - **anchor** means an exact string. Find it with `grep -rn 'ANCHOR' app resources config`. Never use line numbers.
 
 ## Stop conditions
@@ -31,7 +31,7 @@ If the command is not found (`There are no commands defined in the "shipping" na
 
 Each check in `checks` has: `id`, `passed`, `severity` (`error` or `warning`), `message`, `file`, `anchor`, `fix`, `install_section`.
 Only a failed check with severity `error` makes the exit code 1. A warning never does.
-`install_section` names the section of this file that explains the fix. The names are exactly: `Composer`, `Migrations`, `Host adoption`.
+`install_section` names the section of this file that explains the fix. The names are exactly: `Composer`, `Migrations`, `Host adoption`, `Live prices`.
 
 ## Composer
 
@@ -181,7 +181,7 @@ Some pairs need you to find the right file first, because your shop names things
 - **one hit**: edit that place.
 - **several hits**: open each one. Edit every place that builds a list a customer sees or a value a customer can submit (checkout, cart, API). Leave places that only read one known row (a seeder, an import). If you cannot tell which kind a hit is, stop and ask the owner. Never guess.
 
-Every pair ends with an **Accept** line: one command that must pass before you go on. Reference snippets come from this shop (commits 794fa65f, 9424aa3d, 4e1ddd0b, b49fb841, 1ed78f73, 16f4f0d6, 37820f89). Your shop's code differs: copy the idea, not the text.
+Every pair ends with an **Accept** line: one command that must pass before you go on. Reference snippets come from the Coreshop reference host. Your shop's code differs: copy the idea, not the text. The test paths in the Accept lines (`tests/Feature/...`) are the reference host's tests; a shop that has no such file writes the equivalent test and runs that.
 
 ### Pair 1: legacy locker id (doctor id: core.legacy_constant)
 
@@ -241,7 +241,7 @@ final readonly class DeliveryPointSelection
 }
 ```
 
-`make()` checks the handler against `/^[a-z][a-z0-9_]{0,49}\z/` and caps the code length (this shop: 64).
+`make()` checks the handler against `/^[a-z][a-z0-9_]{0,49}\z/` and caps the code length (the reference host: 64).
 
 Find the session store (a class, not a method) with:
 
@@ -304,7 +304,7 @@ foreach ($data->shippingQuote->lines as $line) {
 
 The default `OrderDataShipmentLines` reads these keys to build shipment lines. If your order data is shaped differently (check: `grep -n "delivery_point" app/Services/Checkout/OrderCreator.php` finds no `delivery_point` or `delivery_points` key), bind your own `Core45\Shipping\Contracts\ResolvesOrderShipmentLines`.
 
-Accept: `php artisan test --compact tests/Feature/Shipping/OrderCreatorShippingLinesTest.php packages/coreshop-shipping-core/tests/Feature/Shipments/OrderDataShipmentLinesTest.php` passes.
+Accept: the host's order creator test passes (reference host: `tests/Feature/Shipping/OrderCreatorShippingLinesTest.php`), and so does the package test `vendor/core45/coreshop-shipping-core/tests/Feature/Shipments/OrderDataShipmentLinesTest.php` (monorepo: `packages/coreshop-shipping-core/tests/...`).
 
 ### Pair 6: Livewire cart state and event (host test)
 
@@ -366,7 +366,7 @@ Since 1.2 the blade also passes two props, so one picker serves every handler of
 ```
 
 - `handler`: the handler key (`ShippingHandler::key()`). A carrier with one component per service (such as `apaczka_{service_id}`) needs it to know which service the customer picked. A picker that serves one handler ignores it.
-- `cash-on-delivery`: true while the chosen payment method is the on-delivery method of the shipping row (`$this->onDeliveryPaymentSelected` in this shop; use your shop's equivalent). The picker may then show only points that accept cash on delivery.
+- `cash-on-delivery`: true while the chosen payment method is the on-delivery method of the shipping row (`$this->onDeliveryPaymentSelected` in the reference host; use your shop's equivalent). The picker may then show only points that accept cash on delivery.
 - The parent mounts the child once, so a picker must declare `cashOnDelivery` with `#[Reactive]` (as in Pair 8), or a later payment change never reaches it.
 
 Accept: `grep -rn "pickerComponent" resources/views` has a hit, and `php artisan test --compact tests/Feature/Checkout/LockerPaymentSelectionTest.php tests/Feature/Checkout/DeliveryPointSelectionTest.php` passes.
@@ -421,7 +421,7 @@ private static function handlerOptions(): array
 }
 ```
 
-Accept: `grep -n "'handler'" app/Models/Shipping.php` has a hit, and `php artisan tinker --execute 'echo in_array("handler", (new App\Models\Shipping)->getFillable()) ? "yes" : "no";'` prints `yes`. No dedicated test exists in this shop; if you add one, test that saving an unknown key is rejected.
+Accept: `grep -n "'handler'" app/Models/Shipping.php` has a hit, and `php artisan tinker --execute 'echo in_array("handler", (new App\Models\Shipping)->getFillable()) ? "yes" : "no";'` prints `yes`. The reference host has no dedicated test for this; if you add one, test that saving an unknown key is rejected.
 
 ### Pair 11: Filament order form filter
 
@@ -463,7 +463,7 @@ $orderItem->shipment_line_key = $isBulk ? OrderShipmentLine::BULK : $line->cartK
 
 Add `@property string|null $shipment_line_key` to the `OrderItem` model (and the column to `$fillable` if the model uses it). A separately shipped product still gets its cart key when its line ships without a carrier package (an ordinary courier row, no `data['delivery_points']` entry): `OrderDataShipmentLines::lines()` builds no line for it, so its value is collected by the carrier line (the bulk line when it collects, else the first collecting line). Orders placed before this pair have no keys: they keep the old rule (the first collecting parcel collects the whole total) and the admin panel keeps its "collects nothing" warning on them.
 
-Accept: a host test places an order with a bulk product, a separately shipped product, a physical reward and a virtual product, and asserts that every product and shipping order item stores the key above, and that the keys of the shipping items equal the keys of `app(ResolvesOrderShipmentLines::class)->lines($order)` for the lines that ship with a handler (this shop: `php artisan test --compact tests/Feature/Shipping/OrderCreatorShippingLinesTest.php`).
+Accept: a host test places an order with a bulk product, a separately shipped product, a physical reward and a virtual product, and asserts that every product and shipping order item stores the key above, and that the keys of the shipping items equal the keys of `app(ResolvesOrderShipmentLines::class)->lines($order)` for the lines that ship with a handler (reference host: `php artisan test --compact tests/Feature/Shipping/OrderCreatorShippingLinesTest.php`).
 
 ### Pair 13: the adoption marker (doctor id: host.adoption.marker)
 
@@ -478,7 +478,7 @@ Accept: doctor id `host.adoption.marker` is `[PASS]`.
 
 ### Pair 14: live prices (host test)
 
-Skip this pair if no carrier package of this shop implements `QuotesShippingPrices` (see Live prices). Without one, nothing changes.
+Skip this pair if no carrier package installed in the shop implements `QuotesShippingPrices` (see Live prices). Without one, nothing changes.
 
 Anchors: `ShippingRateResolver` and `describeMethods`
 Change: the rate resolver gains a live variant, and the quote line and the option list both price through it, so the customer never sees one price in the list and another on the line.
@@ -612,7 +612,7 @@ Carrier packages depend on this: the Apaczka package's doctor check `apaczka.hos
 
 ### Convert
 
-Never parse the old free-text line into parts: a guess sends parcels to the wrong place. Treat it as incomplete and ask the customer again. Reference implementation: this repository (commits 6fe4a6a9 and 7e364089). Do the steps in order:
+Never parse the old free-text line into parts: a guess sends parcels to the wrong place. Treat it as incomplete and ask the customer again. Reference implementation: the Coreshop reference host (a `StructuredAlternativeAddressTest` and an address form that writes `shipping_street`, `shipping_postcode`, `shipping_city`). Do the steps in order:
 
 1. Migration: add the three nullable columns after `shipping_address` (`database/migrations/2026_12_01_000000_add_structured_shipping_address_to_orders_table.php`), add them to the Order model's `$fillable` and docblock, run `php artisan migrate`.
 2. `ShippingDestination` (`app/DTOs/Checkout/ShippingDestination.php`): add `alternativePostcode` and `alternativeCity` as new trailing parameters with null defaults, so existing constructor calls keep compiling. A destination is complete only when all three parts are non-empty after trimming.
@@ -621,7 +621,7 @@ Never parse the old free-text line into parts: a guess sends parcels to the wron
 5. `OrderCreator::buildOrderData()` (`app/Services/Checkout/OrderCreator.php`): write `shipping_street`, `shipping_postal_code`, `shipping_city` from the destination, and keep `shipping_address` as the composed line of the trimmed parts (`CheckoutData::getShippingAddress()`).
 6. Filament: show and edit the three fields in `app/Filament/Resources/Orders/Schemas/OrderForm.php` and `OrderInfolist.php`. Run `vendor/bin/filacheck <paths> --fix` on them.
 7. Lang keys ("Delivery street", "Delivery postcode", "Delivery city" and the new input labels and errors) in `lang/{locale}.json` for every locale active in `config/laravellocalization.php`, plus `en`.
-8. Copy the acceptance test and adapt it: `tests/Feature/Checkout/StructuredAlternativeAddressTest.php`. Its cases to keep: incomplete until all three parts exist, the order stores the columns and the composed line, a session written by the old free-text field is incomplete, a pre-deploy tab still works, an order placed before the columns keeps its free text.
+8. Write the acceptance test (the reference host's is `tests/Feature/Checkout/StructuredAlternativeAddressTest.php`). Cases to cover: incomplete until all three parts exist, the order stores the columns and the composed line, a session written by the old free-text field is incomplete, a pre-deploy tab still works, an order placed before the columns keeps its free text.
 
 Accept: `php artisan test --compact tests/Feature/Checkout/StructuredAlternativeAddressTest.php` passes.
 
@@ -650,6 +650,12 @@ Rules:
 - The ids are plain integers. Use the ids of your shop's payment methods table. Never copy 2 and 10 without checking.
 - On-delivery is offered only when the handler has `supportsCashOnDelivery()` true and `maxCashOnDeliveryAmount(Currency)` is not null and the order total is within it. Null means "not available", never "no limit".
 - A host config file replaces `payment_rules` whole. Restate both inner keys.
+
+What the host's checkout must do with the rules (reference host: `App\Services\Checkout\PaymentRules`):
+- Nothing is forced. The rules only say yes or no: the cart lists the allowed methods, and checkout and the wallet completer refuse anything else before an order exists.
+- A method that is not on-delivery (online, prepaid, wallets) is always allowed.
+- An on-delivery method is allowed only when it is the one configured for the **bulk line's** handler key, the handler supports cash on delivery, has a limit in the charge currency, and the charge is at or below it. Anything unknown fails closed. When the chosen point refuses cash on delivery (`DeliveryPoint::allowsCashOnDelivery()`), no on-delivery method is offered.
+- With a bulk line, a separate line never changes payment. Without one, the handler keys of all physical separate lines are used: all equal means that key is ruled normally; different keys mean no on-delivery method is offered. A cart with no physical line (virtual only) is offered no on-delivery method either, because there is no parcel to collect on. A physical cart whose shipping is not chosen yet is ruled like `_no_handler`.
 
 ### Cash on delivery across parcels
 

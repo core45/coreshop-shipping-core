@@ -9,7 +9,7 @@ The file names the exact commands and the host edits. `php artisan shipping:doct
 Shipping handler contract, handler registry, delivery point snapshot and the
 `shippings.handler` column for Coreshop.
 
-Carrier packages (`core45/coreshop-inpost`, later apaczka.pl) depend on this package.
+Carrier packages (`core45/coreshop-inpost`, `core45/coreshop-apaczka`) depend on this package.
 Ordinary shipping methods ("Kurier" and friends) are plain `shippings` rows priced by
 zones and rates in the host; they need no handler. Like the payments packages, this is
 **not** a generic Laravel package: it assumes the Coreshop kernel (`App\Models\Currency`,
@@ -34,10 +34,10 @@ handler: id 1 is not the locker row in every shop, so each shop binds its rows e
 | Key | Default | Purpose |
 |---|---|---|
 | `adopted` | `0` | Host adoption marker: the contract version the host checkout code is adapted to. The host sets `1` in its own published file once adopted |
-| `payment_rules.on_delivery_payment_ids` | `[2, 10]` | Payment ids that mean "pay when the parcel is collected" |
+| `payment_rules.on_delivery_payment_ids` | `[2, 10]` | Payment ids that mean "pay when the parcel is collected". The default ids are an example numbering: use the ids of your shop's payment methods table |
 | `order_status_sync` | `true` | Order status sync and tracking mail; the system setting `shipping.order_status_sync` wins |
 | `admin_route_prefix` | `admin/coreshop-shipping` | URL prefix of the label download routes |
-| `payment_rules.on_delivery_by_handler` | `['_no_handler' => 2, 'inpost_locker' => 10]` | Which on-delivery id goes with which handler key |
+| `payment_rules.on_delivery_by_handler` | `['_no_handler' => 2, 'inpost_locker' => 10]` (example ids) | Which on-delivery id goes with which handler key. A key may be a wildcard such as `apaczka_*` with `['door' => id, 'point' => id]` (read it through `OnDeliveryPaymentMap`) |
 
 `_no_handler` (`ShippingHandlerRegistry::NO_HANDLER_KEY`) stands for a row whose
 `handler` is null. PHP arrays cannot hold a null key, and real handler keys can never start
@@ -94,7 +94,18 @@ the host treats a row with an unknown non-null handler as unavailable (fail clos
 `maxCashOnDeliveryAmount(Currency)` returns minor units. Null means cash on delivery is not
 available in that currency, never "no limit".
 
-## Shipments (Phase 2b)
+## Delivery points, the session and order data
+
+- `DeliveryPoint` is a readonly snapshot (`handler`, `code`, label, address lines, city, postcode, country, scalar `meta`). An order stores it as is (`toArray()`), so later point changes at the carrier never alter an order.
+- The checkout session stores only `{handler, code}`, never a resolved point or a numeric id. Every reader re-resolves it through the registry and checks that the result has the handler and code that were asked for. An old session holding an integer `delivery_point_id` is ignored: the customer picks again.
+- The checkout fingerprint (the version a wallet payment compares) uses `handler:code`, so wallet intents created before the host adopted this contract mismatch once.
+- The host's order creator writes the carrier-neutral `orders.data['delivery_point']` and, for a separately shipped line, `data['delivery_points'][cartKey]`. A handler that implements `ProvidesLegacyOrderData` also gets its old payload written under `legacyOrderDataKey()` (InPost: `data['paczkomat']`) for readers that predate shipping-core. New readers use `data['delivery_point']`. `OrderDataShipmentLines` reads these keys; a host with other order data binds its own `ResolvesOrderShipmentLines`. The host steps are Pairs 3 to 5 in INSTALL.md.
+
+## Payment rules
+
+`payment_rules` (see Configuration) says which payment id means "pay on delivery" for which handler key; the handler says whether cash on delivery is possible at all. Prepaid methods are always allowed. The host's checkout offers an on-delivery method only for the bulk line's handler, only while the handler's limit allows the charge, fails closed on anything unknown, and never forces a method. The full rule list (separate lines, virtual carts, wallets) is in INSTALL.md, Payment rules; `ShipmentService` reads the same map to decide which parcel collects cash on delivery. Doctor ids: `core.payment_rules` (error: the shape is wrong, for example an id of `on_delivery_by_handler` missing from `on_delivery_payment_ids`, an invalid wildcard, or a `door`/`point` pair with other keys), `core.payment_rules.handlers` (warning: a key is not a registered handler).
+
+## Shipments
 
 Carrier-neutral shipment lifecycle. A handler opts in by implementing any of the optional
 capability interfaces in `Contracts\Capabilities`: `CreatesShipments`, `ProvidesLabels`,
@@ -141,9 +152,49 @@ its own.
 `php artisan shipping:doctor [--json]` checks the column, registered handlers, leftover
 `DELIVERY_POINT_SHIPPING_ID` uses in `app/`, the shipments tables, the host adoption marker, `payment_rules`, and
 every registered handler's `diagnose()`. Exit code 0 unless an error-severity check fails
-(warnings never change it). `--json` prints one object `{ok, checks: [...]}` and nothing else.
+(warnings never change it). `--json` prints one object `{ok, checks: [...]}` and nothing else. Each check has `id`, `passed`, `severity`, `message`, `file`, `anchor`, `fix`, `install_section` (the INSTALL.md heading that explains the fix).
+
+Core check ids:
+
+| Id | Severity when it fails | Meaning |
+|---|---|---|
+| `core.database` | error | The database could not be queried |
+| `core.column` | error (missing column), warning (not indexed) | `shippings.handler` exists and is indexed |
+| `core.handlers_registered` | error | Every non-null `shippings.handler` is a registered handler |
+| `core.shipments_tables` | error | `shipments` and `shipment_events` exist |
+| `core.order_items_line_key` | warning | `order_items.shipment_line_key` exists |
+| `core.legacy_constant` | error | No `DELIVERY_POINT_SHIPPING_ID` left in `app/` |
+| `host.adoption.marker` | error | `coreshop-shipping.adopted` reached the contract version |
+| `core.payment_rules`, `core.payment_rules.handlers` | error, warning | See Payment rules |
+| `core.quote.{handlerKey}` | warning | The live-price self-test of a quoting handler |
+| `core.doctor_provider.{name}` | error | A provider registered with `DoctorCheckProviders` could not run |
+| `core.duplicate_ids` | warning | Two checks share an id |
+| `handler.{key}.diagnose` | error | A handler's `diagnose()` threw |
+
+Carrier checks come from `diagnose()` and from `DoctorCheckProviders`, and are documented by the carrier package.
+
+## Commands
+
+| Command | Purpose |
+|---|---|
+| `shipping:doctor [--json]` | The checks above |
+| `shipping:expire-returns` | Cancels, locally only, registered returns that expired unused (`meta.return_expires_at` passed). Scheduled by the package daily at 04:40 (`withoutOverlapping`, `onOneServer`); check with `php artisan schedule:list \| grep -i return` |
+
+## Adding a carrier package
+
+1. A package `core45/coreshop-<carrier>` that depends on `core45/coreshop-shipping-core` and is required directly in the host `composer.json` (Boost ignores indirect packages).
+2. A class implementing `Contracts\ShippingHandler`. A broker that serves several carriers registers **one handler key per carrier**, so cash on delivery limits stay per carrier.
+3. Register it with `ShippingHandlerRegistry::extend()` in the provider's `boot()`, never `register()`.
+4. Read limits and credentials from the package's own config, never from shipping-core. `maxCashOnDeliveryAmount()` returns minor units.
+5. Implement only the capability interfaces the carrier supports; the admin follows.
+6. `diagnose()` returns `DoctorCheck` items. Without credentials it warns and never fails, so a fresh clone still passes. Ids start with the handler key.
+7. Add the handler key and its on-delivery payment id to `payment_rules.on_delivery_by_handler` (host config), when the carrier collects cash on delivery.
+8. Ship an install command that binds a `shippings` row (idempotent, with `--dry-run`) and an `INSTALL.md` that sends the host-adoption steps to this package's INSTALL.md.
+9. The skill `coreshop-shipping-development` (`resources/boost/skills/`) lists the idempotency rules of every capability.
 
 ## Tests
+
+Testing pattern for a carrier package: put tests under the package `tests/Feature`, fake the carrier with `Http::fake` (a test never calls a live API), use in-memory SQLite, and register a fake handler in `beforeEach`. The package ships fakes in `tests/Support` (namespace `Core45\Shipping\Tests\Support\`): `FakeShippingHandler` (key, picker, cash on delivery limits, points, doctor checks), `FakeShipmentHandler` (every capability, switched by public properties) and `FakeQuotingHandler` (live prices). Cover the happy path, a retry that must not duplicate, an unknown handler, a malformed point and a forged event payload. Run the narrow set, for example `php artisan test --compact vendor/core45/coreshop-<carrier>/tests` (monorepo: `packages/coreshop-<carrier>/tests`).
 
 See `tests/README.md`: the tests live in `tests/Feature/`. Standalone, `composer install` then
 `vendor/bin/pest` and `vendor/bin/phpstan analyse` (PHP 8.4 and 8.5; there is no hosted CI, so run

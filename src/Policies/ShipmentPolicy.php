@@ -10,8 +10,8 @@ use Illuminate\Foundation\Auth\User as AuthUser;
 
 /**
  * Shipments are part of their order, so every ability delegates to the host's Order policy
- * (in this shop: ViewAny:Order, View:Order, Update:Order) instead of naming permissions, which
- * may differ between sibling shops. Shipments are never deleted, only cancelled.
+ * (for example ViewAny:Order, View:Order, Update:Order) instead of naming permissions, which
+ * may differ between shops. Shipments are never deleted, only cancelled.
  */
 final class ShipmentPolicy
 {
