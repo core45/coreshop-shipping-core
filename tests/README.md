@@ -4,7 +4,7 @@ The behaviour tests live in `tests/Feature` (helpers in `tests/Support`, namespa
 `Core45\Shipping\Tests\`): the handler registry, the delivery point, `shipping:doctor`, the
 migrations and the shipment lifecycle (ShipmentService, cash on delivery, order status sync,
 relation managers, bulk Print labels action, label routes, returns). `FakeShipmentHandler` is a
-carrier implementing every capability.
+carrier implementing the shipment capabilities except `ProvidesLabels`, `OrdersPickups` and `ReconcilesReturns` (see the skill).
 
 The same tests run in two places.
 
